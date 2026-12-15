@@ -1,3 +1,5 @@
+import { BoardView } from "@/views";
+
 export default function HomePage() {
-  return <main>Evidence</main>;
+  return <BoardView />;
 }
