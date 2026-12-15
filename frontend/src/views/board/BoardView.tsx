@@ -1,21 +1,48 @@
 "use client";
 
-import { BOARD_GRID_SIZE } from "@/models";
-import { coordKey, useBoardController } from "@/controllers";
+import { useState } from "react";
+import { BOARD_GRID_SIZE, CardType, type DoorDirection } from "@/models";
+import { coordKey, MOCK_CARDS, useBoardController } from "@/controllers";
+import {
+  HypothesisModal,
+  type HypothesisMode,
+  type HypothesisSelection,
+} from "@/views/game/HypothesisModal";
+import { HandView } from "@/views/hand/HandView";
+import { NotebookView } from "@/views/notebook/NotebookView";
 
-/** Temporary distinct tones per place until the final color identity is defined. */
-const PLACE_COLORS: Record<string, string> = {
-  restaurante: "#6b2626",
-  hotel: "#5c3d28",
-  hospital: "#215a66",
-  banco: "#3b4c5e",
-  floricultura: "#24594a",
-  prefeitura: "#6e3b2e",
-  mansao: "#6e472b",
-  cemiterio: "#3c3a37",
+const DOOR_ARROWS: Record<DoorDirection, string> = {
+  up: "▲",
+  down: "▼",
+  left: "◀",
+  right: "▶",
+};
+
+/** Temporary mock hand until cards are dealt by the NestJS backend. */
+const MOCK_PLAYER_HAND = [
+  MOCK_CARDS[0],
+  MOCK_CARDS[6],
+  MOCK_CARDS[12],
+  MOCK_CARDS[15],
+];
+
+/** Top-down board texture paths stored under `public/board/`. */
+const PLACE_TEXTURES: Record<string, string> = {
+  restaurante: "/board/restaurante.jpg",
+  hotel: "/board/hotel.jpg",
+  hospital: "/board/hospital.jpg",
+  banco: "/board/banco.jpg",
+  floricultura: "/board/floricultura.jpg",
+  prefeitura: "/board/prefeitura.jpg",
+  mansao: "/board/mansao.jpg",
+  cemiterio: "/board/cemiterio.jpg",
+  boate: "/board/boate.jpg",
+  praca: "/board/praca.jpg",
+};
+
+/** Fallback colors for places whose texture is not yet available. */
+const PLACE_FALLBACK_COLORS: Record<string, string> = {
   estacao: "#1f4d4f",
-  boate: "#5e2758",
-  praca: "#2d5a36",
 };
 
 /** Precomputed list of all grid coordinates (row-major). */
@@ -28,7 +55,7 @@ const ALL_GRID_COORDS = Array.from(
 );
 
 /**
- * Pure presentation view for the 20x20 city board.
+ * Pure presentation view for the 27x27 city board.
  * Delegates all movement rules and state updates to `useBoardController`.
  */
 export function BoardView() {
@@ -47,9 +74,37 @@ export function BoardView() {
     resetBoard,
   } = useBoardController();
 
+  const [modalMode, setModalMode] = useState<HypothesisMode | null>(null);
+  const [lastActionNote, setLastActionNote] = useState<string | null>(null);
+
+  const currentBoardPlace = currentPawn?.placeId
+    ? places.find((item) => item.id === currentPawn.placeId)
+    : undefined;
+
+  const currentPlaceCard =
+    currentBoardPlace && !currentBoardPlace.isPlaza
+      ? (MOCK_CARDS.find(
+          (card) =>
+            card.type === CardType.Place &&
+            card.name === currentBoardPlace.name
+        ) ?? null)
+      : null;
+
+  const handleHypothesisSubmit = (selection: HypothesisSelection) => {
+    const suspect = MOCK_CARDS.find((c) => c.id === selection.suspectCardId);
+    const weapon = MOCK_CARDS.find((c) => c.id === selection.weaponCardId);
+    const place = MOCK_CARDS.find((c) => c.id === selection.placeCardId);
+    const prefix = modalMode === "accusation" ? "Acusação" : "Palpite";
+
+    setLastActionNote(
+      `${prefix}: ${suspect?.name ?? "?"} com ${weapon?.name ?? "?"} em ${place?.name ?? "?"}.`
+    );
+    setModalMode(null);
+  };
+
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 p-4 sm:p-6">
-      <div className="mx-auto max-w-6xl space-y-5">
+    <div className="min-h-screen bg-zinc-950 p-4 text-zinc-100 sm:p-6">
+      <div className="mx-auto max-w-[1440px] space-y-5">
         {/* Top bar */}
         <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-900/90 px-5 py-4">
           <div>
@@ -71,6 +126,26 @@ export function BoardView() {
             </button>
             <button
               type="button"
+              disabled={!currentPlaceCard}
+              onClick={() => setModalMode("suggestion")}
+              title={
+                currentPlaceCard
+                  ? `Dar palpite em ${currentPlaceCard.name}`
+                  : "Entre em um local para dar palpite"
+              }
+              className="cursor-pointer rounded-xl border border-amber-400/50 bg-amber-400/15 px-3.5 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Fazer Palpite
+            </button>
+            <button
+              type="button"
+              onClick={() => setModalMode("accusation")}
+              className="cursor-pointer rounded-xl border border-red-500/50 bg-red-600/20 px-3.5 py-2 text-xs font-semibold text-red-200 transition hover:bg-red-600/35"
+            >
+              Acusar
+            </button>
+            <button
+              type="button"
               onClick={resetBoard}
               className="cursor-pointer rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-zinc-500"
             >
@@ -81,13 +156,15 @@ export function BoardView() {
 
         {/* Main area: Board + Side inspector */}
         <div className="grid items-start gap-6 lg:grid-cols-12">
-          {/* 20x20 City Board */}
-          <div className="flex justify-center lg:col-span-8">
+          {/* 27x27 City Board + Private Hand */}
+          <div className="flex flex-col items-center gap-4 lg:col-span-9">
             <div
-              className="relative grid aspect-square w-full max-w-[700px] select-none rounded-2xl border-[6px] border-zinc-900 bg-stone-900 shadow-2xl"
+              className="relative grid aspect-square w-full max-w-[960px] select-none overflow-hidden rounded-2xl border-[6px] border-zinc-900 bg-stone-900 shadow-2xl"
               style={{
                 gridTemplateColumns: `repeat(${BOARD_GRID_SIZE}, minmax(0, 1fr))`,
                 gridTemplateRows: `repeat(${BOARD_GRID_SIZE}, minmax(0, 1fr))`,
+                backgroundImage: "url('/board/street-tile.jpg')",
+                backgroundSize: "140px 140px",
               }}
             >
               {/* Street tiles (excluding cells occupied by buildings) */}
@@ -96,6 +173,7 @@ export function BoardView() {
                 if (lookup.blockedCells.has(key)) return null;
 
                 const isDoor = lookup.doorToPlace.has(key);
+                const doorDirection = lookup.doorDirections.get(key);
                 const isReachable = reachableTiles.has(key);
                 const pawnHere = pawns.find(
                   (pawn) =>
@@ -107,14 +185,14 @@ export function BoardView() {
 
                 if (isDoor && isReachable) {
                   tileClasses +=
-                    "cursor-pointer border-amber-700 bg-yellow-300 shadow-[inset_0_0_0_2px_#854d0e]";
+                    "cursor-pointer border-amber-500 bg-yellow-300/75 shadow-[inset_0_0_0_2px_#854d0e]";
                 } else if (isReachable) {
                   tileClasses +=
-                    "cursor-pointer border-sky-600 bg-sky-300 hover:bg-sky-400";
+                    "cursor-pointer border-sky-400 bg-sky-400/55 hover:bg-sky-300/75";
                 } else if (isDoor) {
-                  tileClasses += "border-amber-700/70 bg-amber-200";
+                  tileClasses += "border-amber-500/80 bg-amber-300/45";
                 } else {
-                  tileClasses += "border-stone-700/35 bg-[#cfc3ae]";
+                  tileClasses += "border-stone-950/35 bg-stone-950/10";
                 }
 
                 return (
@@ -133,7 +211,7 @@ export function BoardView() {
                     {pawnHere ? (
                       <span
                         title={pawnHere.name}
-                        className={`z-10 h-[72%] w-[72%] rounded-full border-2 border-white shadow-md ${
+                        className={`z-10 h-[74%] w-[74%] rounded-full border-2 border-white shadow-md ${
                           pawnHere.isCurrentPlayer
                             ? "ring-2 ring-yellow-400"
                             : ""
@@ -141,8 +219,8 @@ export function BoardView() {
                         style={{ backgroundColor: pawnHere.color }}
                       />
                     ) : isDoor ? (
-                      <span className="text-[9px] leading-none text-amber-900/80">
-                        ◆
+                      <span className="text-[9px] leading-none text-amber-950 drop-shadow">
+                        {doorDirection ? DOOR_ARROWS[doorDirection] : "◆"}
                       </span>
                     ) : null}
                   </button>
@@ -155,6 +233,7 @@ export function BoardView() {
                 const pawnsInside = pawns.filter(
                   (pawn) => pawn.placeId === place.id
                 );
+                const texture = PLACE_TEXTURES[place.id];
 
                 return (
                   <button
@@ -162,53 +241,56 @@ export function BoardView() {
                     type="button"
                     disabled={!canEnter}
                     onClick={() => canEnter && enterPlace(place.id)}
-                    className={`relative z-[3] flex flex-col items-center justify-center overflow-hidden rounded-md border-2 p-1 text-center shadow-inner transition ${
+                    className={`relative z-[3] flex flex-col items-center justify-end overflow-hidden rounded-md border-2 p-1.5 text-center shadow-lg transition ${
                       canEnter
                         ? "z-[6] cursor-pointer border-yellow-300 ring-2 ring-yellow-400 hover:scale-[1.015]"
-                        : "border-white/20"
+                        : "border-zinc-950/80"
                     }`}
                     style={{
                       gridColumn: `${place.x1 + 1} / ${place.x2 + 2}`,
                       gridRow: `${place.y1 + 1} / ${place.y2 + 2}`,
-                      background: place.isPlaza
-                        ? "radial-gradient(circle, #3f7d4d 0%, #244a2c 75%)"
-                        : (PLACE_COLORS[place.id] ?? "#3f3f46"),
+                      backgroundColor:
+                        PLACE_FALLBACK_COLORS[place.id] ?? "#27272a",
+                      backgroundImage: texture ? `url('${texture}')` : undefined,
+                      backgroundSize: "cover",
+                      backgroundPosition: "center",
                     }}
                   >
-                    {place.isPlaza && (
-                      <span className="mb-1 h-6 w-6 rounded-full border-2 border-slate-200 bg-sky-400 shadow" />
-                    )}
-
-                    <span className="text-[10px] font-bold leading-tight text-white drop-shadow sm:text-xs">
-                      {place.name}
-                    </span>
-
-                    {canEnter && (
-                      <span className="mt-1 rounded-full bg-yellow-300 px-2 py-0.5 text-[10px] font-bold text-zinc-950">
-                        Entrar
-                      </span>
-                    )}
+                    {/* Subtle gradient for label readability over textured art */}
+                    <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
 
                     {pawnsInside.length > 0 && (
-                      <div className="mt-1.5 flex items-center gap-1">
+                      <div className="relative z-10 mb-auto mt-1 flex items-center gap-1">
                         {pawnsInside.map((pawn) => (
                           <span
                             key={pawn.playerId}
                             title={pawn.name}
-                            className="h-3.5 w-3.5 rounded-full border-2 border-white shadow"
+                            className="h-4 w-4 rounded-full border-2 border-white shadow-md"
                             style={{ backgroundColor: pawn.color }}
                           />
                         ))}
                       </div>
                     )}
+
+                    {canEnter && (
+                      <span className="relative z-10 mb-1 rounded-full bg-yellow-300 px-2 py-0.5 text-[10px] font-bold text-zinc-950 shadow">
+                        Entrar
+                      </span>
+                    )}
+
+                    <span className="relative z-10 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-bold leading-tight text-amber-50 backdrop-blur-[1px] sm:text-xs">
+                      {place.name}
+                    </span>
                   </button>
                 );
               })}
             </div>
+
+            <HandView cards={MOCK_PLAYER_HAND} />
           </div>
 
           {/* Side status & coordinate mirror */}
-          <aside className="space-y-4 lg:col-span-4">
+          <aside className="space-y-4 lg:col-span-3">
             <section className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-900/90 p-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-zinc-100">
@@ -222,6 +304,12 @@ export function BoardView() {
               <p className="text-xs leading-relaxed text-zinc-400">
                 {statusMessage}
               </p>
+
+              {lastActionNote && (
+                <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
+                  {lastActionNote}
+                </p>
+              )}
 
               <div className="space-y-1.5 rounded-xl border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs">
                 <p className="font-sans text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
@@ -248,6 +336,8 @@ export function BoardView() {
               </div>
             </section>
 
+            <NotebookView />
+
             <section className="space-y-2 rounded-2xl border border-zinc-800 bg-zinc-900/90 p-4 text-xs text-zinc-400">
               <h3 className="text-sm font-bold text-zinc-100">Legenda</h3>
               <p>
@@ -255,17 +345,27 @@ export function BoardView() {
                 Tile de rua (1 passo do dado)
               </p>
               <p>
-                <span className="mr-2 inline-block h-3 w-3 rounded-sm bg-amber-200 align-middle" />
-                Entrada de local (◆)
+                <span className="mr-2 inline-block h-3 w-3 rounded-sm bg-amber-300 align-middle" />
+                Entrada de local (▲ ▼ ◀ ▶)
               </p>
               <p>
-                <span className="mr-2 inline-block h-3 w-3 rounded-sm bg-sky-300 align-middle" />
+                <span className="mr-2 inline-block h-3 w-3 rounded-sm bg-sky-400 align-middle" />
                 Tile alcançável no turno
               </p>
             </section>
           </aside>
         </div>
       </div>
+
+      {modalMode && (
+        <HypothesisModal
+          mode={modalMode}
+          cards={MOCK_CARDS}
+          lockedPlaceCard={currentPlaceCard}
+          onClose={() => setModalMode(null)}
+          onSubmit={handleHypothesisSubmit}
+        />
+      )}
     </div>
   );
 }

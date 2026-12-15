@@ -2,6 +2,7 @@ import {
   BOARD_GRID_SIZE,
   BOARD_PLACES,
   type BoardPlace,
+  type DoorDirection,
 } from "@/models";
 
 /** Spatial representation of a pawn on the board. */
@@ -28,6 +29,8 @@ export interface BoardLookup {
   blockedCells: Set<string>;
   /** Maps a door tile (`"x,y"`) to its corresponding place ID. */
   doorToPlace: Map<string, string>;
+  /** Maps a door tile (`"x,y"`) to the arrow direction pointing into its place. */
+  doorDirections: Map<string, DoorDirection>;
 }
 
 const DIRECTIONS: readonly [number, number][] = [
@@ -47,6 +50,7 @@ export function buildBoardLookup(
 ): BoardLookup {
   const blockedCells = new Set<string>();
   const doorToPlace = new Map<string, string>();
+  const doorDirections = new Map<string, DoorDirection>();
 
   for (const place of places) {
     for (let y = place.y1; y <= place.y2; y += 1) {
@@ -56,11 +60,13 @@ export function buildBoardLookup(
     }
 
     for (const door of place.doors) {
-      doorToPlace.set(coordKey(door.x, door.y), place.id);
+      const key = coordKey(door.x, door.y);
+      doorToPlace.set(key, place.id);
+      doorDirections.set(key, door.direction);
     }
   }
 
-  return { blockedCells, doorToPlace };
+  return { blockedCells, doorToPlace, doorDirections };
 }
 
 /** Rolls a standard 6-sided die (1d6). */
