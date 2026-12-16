@@ -2,12 +2,24 @@
 
 import { useMemo, useState } from "react";
 import { BOARD_PLACES } from "@/models";
+import type { GameLogEntry, GameLogType } from "@/views/game/GameLogView";
 import {
   buildBoardLookup,
   computeReachableMoves,
   rollD6,
   type BoardPawn,
 } from "./board.controller";
+
+function createLogEntry(type: GameLogType, message: string): GameLogEntry {
+  const now = new Date();
+  const timestamp = now.toTimeString().slice(0, 8);
+  return {
+    id: `${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`,
+    type,
+    message,
+    timestamp,
+  };
+}
 
 /** Mock starting pawns used until game state is synced with NestJS via WebSocket. */
 const INITIAL_MOCK_PAWNS: BoardPawn[] = [
@@ -58,6 +70,13 @@ export function useBoardController(initialPawns: BoardPawn[] = INITIAL_MOCK_PAWN
   const [statusMessage, setStatusMessage] = useState(
     "Role o dado (1d6) para ver os tiles alcançáveis."
   );
+  const [logs, setLogs] = useState<GameLogEntry[]>(() => [
+    createLogEntry("system", "Partida iniciada. Aguardando rolagem do dado."),
+  ]);
+
+  const addLog = (type: GameLogType, message: string) => {
+    setLogs((prev) => [createLogEntry(type, message), ...prev].slice(0, 50));
+  };
 
   const lookup = useMemo(() => buildBoardLookup(BOARD_PLACES), []);
 
@@ -79,6 +98,7 @@ export function useBoardController(initialPawns: BoardPawn[] = INITIAL_MOCK_PAWN
     setStatusMessage(
       `Você tirou ${value} no dado. Escolha um tile destacado ou entre em um local ao alcance.`
     );
+    addLog("dice", `${currentPawn?.name ?? "Você"} rolou ${value} no dado (1d6).`);
   };
 
   const moveToTile = (x: number, y: number) => {
@@ -93,12 +113,14 @@ export function useBoardController(initialPawns: BoardPawn[] = INITIAL_MOCK_PAWN
     );
     setDiceValue(null);
     setStatusMessage(`Peão movido para o tile (${x}, ${y}).`);
+    addLog("move", `${currentPawn.name} andou até o tile (${x}, ${y}).`);
   };
 
   const enterPlace = (placeId: string) => {
     if (!currentPawn) return;
 
     const place = BOARD_PLACES.find((item) => item.id === placeId);
+    const placeName = place?.name ?? placeId;
     setPawns((prev) =>
       prev.map((pawn) =>
         pawn.playerId === currentPawn.playerId
@@ -107,13 +129,15 @@ export function useBoardController(initialPawns: BoardPawn[] = INITIAL_MOCK_PAWN
       )
     );
     setDiceValue(null);
-    setStatusMessage(`Você entrou em ${place?.name ?? placeId}.`);
+    setStatusMessage(`Você entrou em ${placeName}.`);
+    addLog("move", `${currentPawn.name} entrou em ${placeName}.`);
   };
 
   const resetBoard = () => {
     setPawns(initialPawns.map((pawn) => ({ ...pawn })));
     setDiceValue(null);
     setStatusMessage("Tabuleiro reiniciado. Role o dado (1d6) para jogar.");
+    setLogs([createLogEntry("system", "Tabuleiro reiniciado.")]);
   };
 
   return {
@@ -125,6 +149,8 @@ export function useBoardController(initialPawns: BoardPawn[] = INITIAL_MOCK_PAWN
     reachableTiles: reachability.tiles,
     enterablePlaces: reachability.places,
     statusMessage,
+    logs,
+    addLog,
     rollDice,
     moveToTile,
     enterPlace,
