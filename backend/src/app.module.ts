@@ -1,18 +1,22 @@
 import { Module } from '@nestjs/common';
+import { AuthenticationModule } from '@nestjs/authentication';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
-import { dataSourceOptions } from './data-source';
-import { UsersModule } from './users/users.module';
-import { CardsModule } from './cards/cards.module';
-import { GamesModule } from './games/games.module';
-import { SuggestionsModule } from './suggestions/suggestions.module';
 import { AccusationsModule } from './accusations/accusations.module';
+import { AuthModule } from './auth/auth.module';
+import { CardsModule } from './cards/cards.module';
+import { dataSourceOptions } from './data-source';
+import { GamesModule } from './games/games.module';
 import { NotesModule } from './notes/notes.module';
+import { SuggestionsModule } from './suggestions/suggestions.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
+    AuthenticationModule.forRoot({}),
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
     TypeOrmModule.forRoot(dataSourceOptions),
+    AuthModule,
     UsersModule,
     CardsModule,
     GamesModule,
@@ -20,7 +24,5 @@ import { NotesModule } from './notes/notes.module';
     AccusationsModule,
     NotesModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
 })
 export class AppModule {}
