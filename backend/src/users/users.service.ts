@@ -1,6 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryFailedError, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
+import { uniqueViolation } from '../common/utils/unique-violation';
 import { User } from './entities/user.entity';
 
 export interface UserCredentials {
@@ -41,18 +42,18 @@ export class UsersService {
     email: string;
     passwordHash: string;
   }): Promise<User> {
-    return this.insert({ ...data, isGuest: false });
+    return this.insertUser({ ...data, isGuest: false });
   }
 
   createGuest(username: string): Promise<User> {
-    return this.insert({ username, isGuest: true });
+    return this.insertUser({ username, isGuest: true });
   }
 
   async updatePasswordHash(id: number, passwordHash: string): Promise<void> {
     await this.users.update({ id }, { passwordHash });
   }
 
-  private async insert(data: Partial<User>): Promise<User> {
+  private async insertUser(data: Partial<User>): Promise<User> {
     try {
       const { identifiers } = await this.users.insert(data);
       return await this.users.findOneByOrFail({
@@ -68,13 +69,4 @@ export class UsersService {
       throw error;
     }
   }
-}
-
-function uniqueViolation(error: unknown): string | null {
-  if (!(error instanceof QueryFailedError)) return null;
-  const driverError = error.driverError as {
-    code?: string;
-    constraint?: string;
-  };
-  return driverError.code === '23505' ? (driverError.constraint ?? '') : null;
 }

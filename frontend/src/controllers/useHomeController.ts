@@ -2,17 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { authApi } from "@/lib/api";
-
-/** Generates a temporary 5-character room code until `POST /api/games` is ready. */
-function generateMockRoomCode(): string {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let code = "";
-  for (let i = 0; i < 5; i += 1) {
-    code += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return code;
-}
+import { authApi, gamesApi, getErrorMessage } from "@/lib/api";
+import { ROOM_CODE_LENGTH, ROOM_CODE_PATTERN } from "@/models";
 
 /**
  * React controller for the authenticated home screen (`/`).
@@ -22,25 +13,43 @@ export function useHomeController() {
   const router = useRouter();
   const [roomCode, setRoomCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [isCreating, setIsCreating] = useState(false);
+  const [isJoining, setIsJoining] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  const createRoom = () => {
+  const createRoom = async () => {
     setError(null);
-    const code = generateMockRoomCode();
-    router.push(`/sala/${code}`);
+    setIsCreating(true);
+    try {
+      const room = await gamesApi.create();
+      router.push(`/sala/${room.code}`);
+    } catch (err) {
+      setError(getErrorMessage(err));
+      setIsCreating(false);
+    }
   };
 
-  const joinRoom = (event: FormEvent<HTMLFormElement>) => {
+  const joinRoom = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const normalized = roomCode.trim().toUpperCase();
 
-    if (!/^[A-Z0-9]{4,8}$/.test(normalized)) {
-      setError("Informe um código de sala válido (4 a 8 letras ou números).");
+    if (!ROOM_CODE_PATTERN.test(normalized)) {
+      setError(
+        `Informe um código de sala válido (${ROOM_CODE_LENGTH} letras ou números).`
+      );
       return;
     }
 
     setError(null);
-    router.push(`/sala/${normalized}`);
+    setIsJoining(true);
+    try {
+      // Entra aqui para mostrar "sala cheia"/"não encontrada" ainda na home.
+      const room = await gamesApi.join(normalized);
+      router.push(`/sala/${room.code}`);
+    } catch (err) {
+      setError(getErrorMessage(err));
+      setIsJoining(false);
+    }
   };
 
   const logout = async () => {
@@ -55,6 +64,8 @@ export function useHomeController() {
   return {
     roomCode,
     error,
+    isCreating,
+    isJoining,
     isLoggingOut,
     setRoomCode,
     createRoom,

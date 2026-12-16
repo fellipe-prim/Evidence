@@ -10,13 +10,14 @@ import {
   type Relation,
 } from 'typeorm';
 import { Card } from '../../cards/entities/card.entity';
+import { Detective } from '../../detectives/entities/detective.entity';
 import { Game } from './game.entity';
 import { PlayerHand } from './player-hand.entity';
 import { User } from '../../users/entities/user.entity';
 
 @Entity('game_players')
 @Unique('uq_player_user', ['gameId', 'userId'])
-@Unique('uq_player_character', ['gameId', 'characterCardId'])
+@Unique('uq_player_detective', ['gameId', 'detectiveId'])
 @Unique('uq_player_turn', ['gameId', 'turnOrder'])
 export class GamePlayer {
   @PrimaryGeneratedColumn()
@@ -39,12 +40,12 @@ export class GamePlayer {
   @JoinColumn({ name: 'user_id' })
   user: Relation<User>;
 
-  @Column({ name: 'character_card_id', type: 'int' })
-  characterCardId: number;
+  @Column({ name: 'detective_id', type: 'int' })
+  detectiveId: number;
 
-  @ManyToOne(() => Card, { nullable: false })
-  @JoinColumn({ name: 'character_card_id' })
-  characterCard: Relation<Card>;
+  @ManyToOne(() => Detective, { nullable: false })
+  @JoinColumn({ name: 'detective_id' })
+  detective: Relation<Detective>;
 
   @Column({ name: 'turn_order', type: 'int' })
   turnOrder: number;
@@ -61,9 +62,6 @@ export class GamePlayer {
 
   @Column({ name: 'pos_y', type: 'int', nullable: true })
   posY: number | null;
-
-  @Column({ name: 'was_pulled_to_place', type: 'boolean', default: false })
-  wasPulledToPlace: boolean;
 
   @Column({ name: 'is_eliminated', type: 'boolean', default: false })
   isEliminated: boolean;

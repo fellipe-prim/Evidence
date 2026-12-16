@@ -6,6 +6,7 @@ import { AccusationsModule } from './accusations/accusations.module';
 import { AuthModule } from './auth/auth.module';
 import { CardsModule } from './cards/cards.module';
 import { dataSourceOptions } from './data-source';
+import { DetectivesModule } from './detectives/detectives.module';
 import { GamesModule } from './games/games.module';
 import { NotesModule } from './notes/notes.module';
 import { SuggestionsModule } from './suggestions/suggestions.module';
@@ -19,6 +20,7 @@ import { UsersModule } from './users/users.module';
     AuthModule,
     UsersModule,
     CardsModule,
+    DetectivesModule,
     GamesModule,
     SuggestionsModule,
     AccusationsModule,

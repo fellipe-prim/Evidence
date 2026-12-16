@@ -16,6 +16,8 @@ export function HomeView({ currentUser }: HomeViewProps) {
   const {
     roomCode,
     error,
+    isCreating,
+    isJoining,
     isLoggingOut,
     setRoomCode,
     createRoom,
@@ -72,10 +74,11 @@ export function HomeView({ currentUser }: HomeViewProps) {
 
             <button
               type="button"
+              disabled={isCreating}
               onClick={createRoom}
-              className="w-full cursor-pointer rounded-xl bg-amber-400 px-4 py-3 text-sm font-bold text-zinc-950 transition hover:bg-amber-300"
+              className="w-full cursor-pointer rounded-xl bg-amber-400 px-4 py-3 text-sm font-bold text-zinc-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60"
             >
-              Criar Sala
+              {isCreating ? "Criando sala..." : "Criar Sala"}
             </button>
           </section>
 
@@ -98,8 +101,8 @@ export function HomeView({ currentUser }: HomeViewProps) {
                 type="text"
                 value={roomCode}
                 onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
-                placeholder="Ex.: A7K9P"
-                maxLength={8}
+                placeholder="Ex.: A7K9P2"
+                maxLength={6}
                 className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 font-mono text-sm uppercase tracking-widest text-amber-200 placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
               />
 
@@ -111,9 +114,10 @@ export function HomeView({ currentUser }: HomeViewProps) {
 
               <button
                 type="submit"
-                className="w-full cursor-pointer rounded-xl border border-amber-400/50 bg-amber-400/15 px-4 py-3 text-sm font-bold text-amber-200 transition hover:bg-amber-400/25"
+                disabled={isJoining}
+                className="w-full cursor-pointer rounded-xl border border-amber-400/50 bg-amber-400/15 px-4 py-3 text-sm font-bold text-amber-200 transition hover:bg-amber-400/25 disabled:cursor-wait disabled:opacity-60"
               >
-                Entrar na Sala
+                {isJoining ? "Entrando..." : "Entrar na Sala"}
               </button>
             </form>
           </section>

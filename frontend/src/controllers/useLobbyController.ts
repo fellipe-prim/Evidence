@@ -1,151 +1,154 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { detectivesApi, gamesApi, getErrorMessage } from "@/lib/api";
 import {
   GameStatus,
-  MOCK_DETECTIVES,
   type Detective,
+  type LobbyPlayer,
+  type LobbyRoomState,
   type User,
 } from "@/models";
 
+export type { LobbyPlayer, LobbyRoomState } from "@/models";
+
 export const MIN_PLAYERS_TO_START = 3;
 
-/** Participant state inside the pre-match lobby, paired with a chosen Detective skin. */
-export interface LobbyPlayer {
-  id: number;
-  userId: number;
-  username: string;
-  detectiveId: number;
-  detective: Detective;
-  turnOrder: number;
-}
-
-export interface LobbyRoomState {
-  code: string;
-  status: GameStatus;
-  hostUserId: number;
-  maxPlayers: number;
-  players: LobbyPlayer[];
-}
-
-function buildInitialLobbyState(
-  code: string,
-  currentUser: User,
-  detectives: Detective[]
-): LobbyRoomState {
-  const localPlayer: LobbyPlayer = {
-    id: 1,
-    userId: currentUser.id,
-    username: currentUser.username,
-    detectiveId: detectives[0].id,
-    detective: detectives[0],
-    turnOrder: 1,
-  };
-
-  /** Mock peers used until real-time lobby sync is connected to NestJS. */
-  const mockPlayers: LobbyPlayer[] = [
-    {
-      id: 2,
-      userId: -1,
-      username: "Ana (Mock)",
-      detectiveId: detectives[1].id,
-      detective: detectives[1],
-      turnOrder: 2,
-    },
-    {
-      id: 3,
-      userId: -2,
-      username: "Lucas (Mock)",
-      detectiveId: detectives[2].id,
-      detective: detectives[2],
-      turnOrder: 3,
-    },
-  ];
-
-  return {
-    code: code.toUpperCase(),
-    status: GameStatus.Waiting,
-    hostUserId: currentUser.id,
-    maxPlayers: 6,
-    players: [localPlayer, ...mockPlayers],
-  };
-}
+/** How often the lobby re-reads the room until the WebSocket sync exists. */
+const POLL_INTERVAL_MS = 3000;
 
 /**
  * React controller managing lobby room state, unique detective skin selection,
  * room code sharing, and match start rules.
+ *
+ * On mount it joins the room (idempotent: a player already in it just gets the
+ * room back) and loads the detectives from the API, then polls the room.
  */
-export function useLobbyController(
-  roomCode: string,
-  currentUser: User,
-  detectives: Detective[] = MOCK_DETECTIVES
-) {
+export function useLobbyController(roomCode: string, currentUser: User) {
   const router = useRouter();
-  const [room, setRoom] = useState<LobbyRoomState>(() =>
-    buildInitialLobbyState(roomCode, currentUser, detectives)
-  );
+  const code = roomCode.toUpperCase();
+  const [room, setRoom] = useState<LobbyRoomState | null>(null);
+  const [detectives, setDetectives] = useState<Detective[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isLeaving, setIsLeaving] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  const changeSeq = useRef(0);
+  const isLeavingRef = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const poll = async () => {
+      const seq = changeSeq.current;
+      try {
+        const next = await gamesApi.get(code);
+        if (!cancelled && !isLeavingRef.current && seq === changeSeq.current) {
+          setRoom(next);
+        }
+      } catch {}
+      if (!cancelled) timer = setTimeout(poll, POLL_INTERVAL_MS);
+    };
+
+    Promise.all([gamesApi.join(code), detectivesApi.list()])
+      .then(([joined, list]) => {
+        if (cancelled) return;
+        setRoom(joined);
+        setDetectives(list);
+        timer = setTimeout(poll, POLL_INTERVAL_MS);
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(getErrorMessage(err));
+      });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [code]);
+
+  useEffect(() => {
+    if (room?.status === GameStatus.InProgress) {
+      router.replace(`/jogo/${room.code}`);
+    }
+  }, [room?.status, room?.code, router]);
+
+  const players = useMemo(() => room?.players ?? [], [room]);
+
   const localPlayer = useMemo(
-    () => room.players.find((player) => player.userId === currentUser.id) ?? null,
-    [room.players, currentUser.id]
+    () => players.find((player) => player.userId === currentUser.id) ?? null,
+    [players, currentUser.id],
   );
 
-  const isHost = room.hostUserId === currentUser.id;
-  const canStart = isHost && room.players.length >= MIN_PLAYERS_TO_START;
+  const isHost = room?.hostUserId === currentUser.id;
+  const canStart = isHost && players.length >= MIN_PLAYERS_TO_START;
 
   /** Maps each taken `detectiveId` to the lobby player holding it. */
   const ownerByDetectiveId = useMemo(() => {
     const map = new Map<number, LobbyPlayer>();
-    for (const player of room.players) {
+    for (const player of players) {
       map.set(player.detectiveId, player);
     }
     return map;
-  }, [room.players]);
+  }, [players]);
 
-  const selectDetective = (detectiveId: number) => {
-    if (room.status !== GameStatus.Waiting || !localPlayer) return;
+  const selectDetective = async (detectiveId: number) => {
+    if (!room || room.status !== GameStatus.Waiting || !localPlayer) return;
+    if (isSaving || localPlayer.detectiveId === detectiveId) return;
 
     const owner = ownerByDetectiveId.get(detectiveId);
     if (owner && owner.userId !== currentUser.id) return;
 
-    const chosenDetective = detectives.find((item) => item.id === detectiveId);
-    if (!chosenDetective) return;
-
-    setRoom((prev) => ({
-      ...prev,
-      players: prev.players.map((player) =>
-        player.userId === currentUser.id
-          ? {
-              ...player,
-              detectiveId: chosenDetective.id,
-              detective: chosenDetective,
-            }
-          : player
-      ),
-    }));
+    changeSeq.current += 1;
+    setIsSaving(true);
+    setActionError(null);
+    try {
+      setRoom(await gamesApi.changeDetective(code, detectiveId));
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+      gamesApi.get(code).then(setRoom, () => undefined);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const copyRoomCode = async () => {
     if (typeof navigator === "undefined" || !navigator.clipboard) return;
-    await navigator.clipboard.writeText(room.code);
+    await navigator.clipboard.writeText(code);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const startGame = () => {
-    if (!canStart) return;
-    router.push(`/jogo/${room.code}`);
+  const startGame = async () => {
+    if (!canStart || isStarting) return;
+    changeSeq.current += 1;
+    setIsStarting(true);
+    setActionError(null);
+    try {
+      setRoom(await gamesApi.start(code));
+    } catch (err) {
+      setActionError(getErrorMessage(err));
+      setIsStarting(false);
+    }
   };
 
-  const leaveRoom = () => {
+  const leaveRoom = async () => {
+    isLeavingRef.current = true;
+    setIsLeaving(true);
+    try {
+      await gamesApi.leave(code);
+    } catch {}
     router.push("/");
   };
 
   return {
     room,
-    players: room.players,
+    players,
     localPlayer,
     detectives,
     ownerByDetectiveId,
@@ -153,6 +156,11 @@ export function useLobbyController(
     canStart,
     minPlayers: MIN_PLAYERS_TO_START,
     copied,
+    loadError,
+    actionError,
+    isSaving,
+    isLeaving,
+    isStarting,
     selectDetective,
     copyRoomCode,
     startGame,
