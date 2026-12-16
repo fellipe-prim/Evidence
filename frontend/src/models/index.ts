@@ -7,3 +7,4 @@ export * from "./accusation.model";
 export * from "./note.model";
 export * from "./board.model";
 export * from "./lobby.model";
+export * from "./game-state.model";

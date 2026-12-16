@@ -1,49 +1,19 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import {
-  BOARD_GRID_SIZE,
-  CardType,
-  ResponseResult,
-  type Card,
-  type DoorDirection,
-} from "@/models";
-import { coordKey, MOCK_CARDS, useBoardController } from "@/controllers";
-import {
-  HypothesisModal,
-  type HypothesisMode,
-  type HypothesisSelection,
-} from "@/views/game/HypothesisModal";
-import { RefutationModal } from "@/views/game/RefutationModal";
+import { BOARD_GRID_SIZE, type DoorDirection } from "@/models";
+import { coordKey, useGameController } from "@/controllers";
 import { GameLogView } from "@/views/game/GameLogView";
-import {
-  GameOverModal,
-  type GameOverOutcome,
-} from "@/views/game/GameOverModal";
 import { HandView } from "@/views/hand/HandView";
 import { NotebookView } from "@/views/notebook/NotebookView";
 
+/** U+FE0E forces text presentation: without it ◀ ▶ render as emoji on Windows. */
 const DOOR_ARROWS: Record<DoorDirection, string> = {
-  up: "▲",
-  down: "▼",
-  left: "◀",
-  right: "▶",
+  up: "▲\uFE0E",
+  down: "▼\uFE0E",
+  left: "◀\uFE0E",
+  right: "▶\uFE0E",
 };
-
-/** Temporary mock hand until cards are dealt by the NestJS backend. */
-const MOCK_PLAYER_HAND = [
-  MOCK_CARDS[0], // Médica
-  MOCK_CARDS[8], // Pé de Cabra
-  MOCK_CARDS[16], // Restaurante
-  MOCK_CARDS[26], // Praça Central
-];
-
-/** Sample incoming suggestion used to preview the refutation modal locally. */
-const MOCK_INCOMING_SUGGESTION = [MOCK_CARDS[0], MOCK_CARDS[7], MOCK_CARDS[12]];
-
-/** Temporary mock solution envelope used to test victory/elimination locally. */
-const MOCK_SOLUTION_CARDS = [MOCK_CARDS[1], MOCK_CARDS[7], MOCK_CARDS[21]];
 
 /** Top-down board texture paths stored under `public/board/`. */
 const PLACE_TEXTURES: Record<string, string> = {
@@ -70,92 +40,56 @@ const ALL_GRID_COORDS = Array.from(
 );
 
 interface BoardViewProps {
-  /** Optional match room code displayed in the top bar. */
-  roomCode?: string;
+  /** Match room code (also displayed in the top bar). */
+  roomCode: string;
 }
 
 /**
  * Pure presentation view for the 27x27 city board.
- * Delegates all movement rules and state updates to `useBoardController`.
+ * Delegates game state, movement rules and turn actions to `useGameController`.
  */
 export function BoardView({ roomCode }: BoardViewProps) {
   const {
+    state,
     places,
     lookup,
     pawns,
-    currentPawn,
-    diceValue,
+    cards,
+    hand,
+    ownedCardIds,
+    logs,
     reachableTiles,
     enterablePlaces,
     statusMessage,
-    logs,
-    addLog,
+    loadError,
+    actionError,
+    canRoll,
+    canEndTurn,
     rollDice,
     moveToTile,
     enterPlace,
-    resetBoard,
-  } = useBoardController();
+    endTurn,
+  } = useGameController(roomCode);
 
-  const [modalMode, setModalMode] = useState<HypothesisMode | null>(null);
-  const [showRefutationPreview, setShowRefutationPreview] = useState(false);
-  const [gameOverOutcome, setGameOverOutcome] =
-    useState<GameOverOutcome | null>(null);
-
-  const currentBoardPlace = currentPawn?.placeId
-    ? places.find((item) => item.id === currentPawn.placeId)
-    : undefined;
-
-  // Every place, Praça Central included, has a card: suggestions are allowed in any of them.
-  const currentPlaceCard =
-    currentBoardPlace
-      ? (MOCK_CARDS.find(
-          (card) =>
-            card.type === CardType.Place &&
-            card.slug === currentBoardPlace.id
-        ) ?? null)
-      : null;
-
-  const handleHypothesisSubmit = (selection: HypothesisSelection) => {
-    const suspect = MOCK_CARDS.find((c) => c.id === selection.suspectCardId);
-    const weapon = MOCK_CARDS.find((c) => c.id === selection.weaponCardId);
-    const place = MOCK_CARDS.find((c) => c.id === selection.placeCardId);
-    const isAccusation = modalMode === "accusation";
-
-    addLog(
-      isAccusation ? "accusation" : "suggestion",
-      `${currentPawn?.name ?? "Você"} ${isAccusation ? "acusou" : "palpitou"}: ${suspect?.name ?? "?"} com ${weapon?.name ?? "?"} em ${place?.name ?? "?"}.`
+  if (!state) {
+    return (
+      <main className="flex min-h-screen flex-1 items-center justify-center bg-zinc-950 p-4 text-zinc-100">
+        {loadError ? (
+          <div className="max-w-sm space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/90 p-6 text-center">
+            <p className="text-sm text-red-200">{loadError}</p>
+            <Link
+              href="/"
+              className="inline-block rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-2.5 text-xs font-semibold text-zinc-300 transition hover:border-zinc-500"
+            >
+              Voltar ao início
+            </Link>
+          </div>
+        ) : (
+          <p className="text-zinc-400">Carregando partida...</p>
+        )}
+      </main>
     );
-
-    if (isAccusation) {
-      const isCorrect =
-        selection.suspectCardId === MOCK_SOLUTION_CARDS[0].id &&
-        selection.weaponCardId === MOCK_SOLUTION_CARDS[1].id &&
-        selection.placeCardId === MOCK_SOLUTION_CARDS[2].id;
-
-      setGameOverOutcome(isCorrect ? "victory" : "eliminated");
-      addLog(
-        "system",
-        isCorrect
-          ? `${currentPawn?.name ?? "Você"} acertou a acusação e venceu a partida!`
-          : `${currentPawn?.name ?? "Você"} errou a acusação e foi eliminado.`
-      );
-    }
-
-    setModalMode(null);
-  };
-
-  const handleRefutationRespond = (
-    result: ResponseResult,
-    shownCard?: Card
-  ) => {
-    addLog(
-      "refutation",
-      result === ResponseResult.Showed && shownCard
-        ? `Você refutou mostrando "${shownCard.name}" em segredo.`
-        : "Você passou a vez na refutação."
-    );
-    setShowRefutationPreview(false);
-  };
+  }
 
   return (
     <div className="min-h-screen bg-zinc-950 p-4 text-zinc-100 sm:p-6">
@@ -167,11 +101,9 @@ export function BoardView({ roomCode }: BoardViewProps) {
               <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400">
                 Evidence • Grid {BOARD_GRID_SIZE}×{BOARD_GRID_SIZE}
               </p>
-              {roomCode && (
-                <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-300">
-                  #{roomCode.toUpperCase()}
-                </span>
-              )}
+              <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-300">
+                #{state.code}
+              </span>
             </div>
             <div className="flex items-center gap-3">
               <h1 className="text-lg font-bold text-zinc-50 sm:text-xl">
@@ -189,47 +121,44 @@ export function BoardView({ roomCode }: BoardViewProps) {
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
+              disabled={!canRoll}
               onClick={rollDice}
-              className="cursor-pointer rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-zinc-950 shadow transition hover:bg-amber-300"
+              className="cursor-pointer rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-zinc-950 shadow transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
             >
               🎲 Rolar Dado (1d6)
             </button>
             <button
               type="button"
-              disabled={!currentPlaceCard}
-              onClick={() => setModalMode("suggestion")}
-              title={
-                currentPlaceCard
-                  ? `Dar palpite em ${currentPlaceCard.name}`
-                  : "Entre em um local para dar palpite"
-              }
-              className="cursor-pointer rounded-xl border border-amber-400/50 bg-amber-400/15 px-3.5 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={!canEndTurn}
+              onClick={endTurn}
+              className="cursor-pointer rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-zinc-500 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Passar a Vez
+            </button>
+            <button
+              type="button"
+              disabled
+              title="Disponível em breve"
+              className="cursor-not-allowed rounded-xl border border-amber-400/50 bg-amber-400/15 px-3.5 py-2 text-xs font-semibold text-amber-200 opacity-40"
             >
               Fazer Palpite
             </button>
             <button
               type="button"
-              onClick={() => setModalMode("accusation")}
-              className="cursor-pointer rounded-xl border border-red-500/50 bg-red-600/20 px-3.5 py-2 text-xs font-semibold text-red-200 transition hover:bg-red-600/35"
+              disabled
+              title="Disponível em breve"
+              className="cursor-not-allowed rounded-xl border border-red-500/50 bg-red-600/20 px-3.5 py-2 text-xs font-semibold text-red-200 opacity-40"
             >
               Acusar
             </button>
-            <button
-              type="button"
-              onClick={() => setShowRefutationPreview(true)}
-              className="cursor-pointer rounded-xl border border-sky-500/40 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
-            >
-              Simular Refutação
-            </button>
-            <button
-              type="button"
-              onClick={resetBoard}
-              className="cursor-pointer rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-zinc-500"
-            >
-              Reiniciar Peões
-            </button>
           </div>
         </header>
+
+        {actionError && (
+          <p className="rounded-xl border border-red-500/40 bg-red-950/50 px-4 py-2.5 text-xs text-red-200">
+            {actionError}
+          </p>
+        )}
 
         {/* Main area: Board + Side inspector */}
         <div className="grid items-start gap-6 lg:grid-cols-12">
@@ -362,7 +291,7 @@ export function BoardView({ roomCode }: BoardViewProps) {
               })}
             </div>
 
-            <HandView cards={MOCK_PLAYER_HAND} />
+            <HandView cards={hand} />
           </div>
 
           {/* Side status & coordinate mirror */}
@@ -370,10 +299,10 @@ export function BoardView({ roomCode }: BoardViewProps) {
             <section className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-900/90 p-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-zinc-100">
-                  Turno Atual (Mock)
+                  Turno {state.turnNumber}
                 </h2>
                 <span className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-mono text-xs font-bold text-amber-300">
-                  1d6: {diceValue ?? "—"}
+                  1d6: {state.diceValue ?? "—"}
                 </span>
               </div>
 
@@ -381,32 +310,46 @@ export function BoardView({ roomCode }: BoardViewProps) {
                 {statusMessage}
               </p>
 
-              <div className="space-y-1.5 rounded-xl border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs">
-                <p className="font-sans text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                  Espelho game_players
-                </p>
-                <div className="flex justify-between">
-                  <span className="text-zinc-400">posX:</span>
-                  <span className="font-bold text-zinc-100">
-                    {currentPawn?.posX ?? "null"}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-zinc-400">posY:</span>
-                  <span className="font-bold text-zinc-100">
-                    {currentPawn?.posY ?? "null"}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-zinc-400">placeId:</span>
-                  <span className="font-bold text-zinc-100">
-                    {currentPawn?.placeId ?? "null (rua)"}
-                  </span>
-                </div>
-              </div>
+              <ol className="space-y-1.5">
+                {pawns.map((pawn) => (
+                  <li
+                    key={pawn.playerId}
+                    className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                      pawn.isCurrentPlayer
+                        ? "border-amber-400/60 bg-amber-400/10"
+                        : "border-zinc-800 bg-zinc-950"
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        className="h-3 w-3 shrink-0 rounded-full border border-white/60"
+                        style={{ backgroundColor: pawn.color }}
+                      />
+                      <span className="truncate font-semibold text-zinc-100">
+                        {pawn.name}
+                        {pawn.isMe && (
+                          <span className="ml-1 font-normal text-zinc-400">
+                            (você)
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                    {pawn.isCurrentPlayer && (
+                      <span className="shrink-0 text-[10px] font-bold uppercase text-amber-300">
+                        Vez
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ol>
             </section>
 
-            <NotebookView />
+            <NotebookView
+              key={state.me.playerId}
+              cards={cards}
+              gamePlayerId={state.me.playerId}
+              ownedCardIds={ownedCardIds}
+            />
 
             <GameLogView entries={logs} />
 
@@ -418,7 +361,7 @@ export function BoardView({ roomCode }: BoardViewProps) {
               </p>
               <p>
                 <span className="mr-2 inline-block h-3 w-3 rounded-sm bg-amber-300 align-middle" />
-                Entrada de local (▲ ▼ ◀ ▶)
+                Entrada de local ({Object.values(DOOR_ARROWS).join(" ")})
               </p>
               <p>
                 <span className="mr-2 inline-block h-3 w-3 rounded-sm bg-sky-400 align-middle" />
@@ -428,36 +371,6 @@ export function BoardView({ roomCode }: BoardViewProps) {
           </aside>
         </div>
       </div>
-
-      {modalMode && (
-        <HypothesisModal
-          mode={modalMode}
-          cards={MOCK_CARDS}
-          lockedPlaceCard={currentPlaceCard}
-          onClose={() => setModalMode(null)}
-          onSubmit={handleHypothesisSubmit}
-        />
-      )}
-
-      {showRefutationPreview && (
-        <RefutationModal
-          authorName="Jogador 2"
-          suggestedCards={MOCK_INCOMING_SUGGESTION}
-          playerHand={MOCK_PLAYER_HAND}
-          onRespond={handleRefutationRespond}
-          onClose={() => setShowRefutationPreview(false)}
-        />
-      )}
-
-      {gameOverOutcome && (
-        <GameOverModal
-          outcome={gameOverOutcome}
-          winnerName={currentPawn?.name ?? "Você"}
-          solutionCards={MOCK_SOLUTION_CARDS}
-          roomCode={roomCode}
-          onContinueSpectating={() => setGameOverOutcome(null)}
-        />
-      )}
     </div>
   );
 }

@@ -14,6 +14,7 @@ export interface BoardPawn {
   posY: number | null;
   placeId: string | null;
   isCurrentPlayer?: boolean;
+  isMe?: boolean;
 }
 
 /** Reachable targets computed after rolling the die. */
@@ -67,11 +68,6 @@ export function buildBoardLookup(
   }
 
   return { blockedCells, doorToPlace, doorDirections };
-}
-
-/** Rolls a standard 6-sided die (1d6). */
-export function rollD6(): number {
-  return Math.floor(Math.random() * 6) + 1;
 }
 
 /**

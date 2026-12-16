@@ -1,4 +1,4 @@
-import type { Detective, LobbyRoomState, User } from "@/models";
+import type { Card, Detective, GameState, LobbyRoomState, User } from "@/models";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 
@@ -62,6 +62,10 @@ export const detectivesApi = {
   list: () => request<Detective[]>("/detectives"),
 };
 
+export const cardsApi = {
+  list: () => request<Card[]>("/cards"),
+};
+
 const roomPath = (code: string) => `/games/${encodeURIComponent(code)}`;
 
 export const gamesApi = {
@@ -73,4 +77,14 @@ export const gamesApi = {
     request<LobbyRoomState>(`${roomPath(code)}/me`, { detectiveId }, "PATCH"),
   start: (code: string) => request<LobbyRoomState>(`${roomPath(code)}/start`, {}),
   leave: (code: string) => request<void>(`${roomPath(code)}/leave`, {}),
+};
+
+export const gamePlayApi = {
+  state: (code: string) => request<GameState>(`${roomPath(code)}/state`),
+  rollDice: (code: string) => request<GameState>(`${roomPath(code)}/turn/roll`, {}),
+  move: (code: string, x: number, y: number) =>
+    request<GameState>(`${roomPath(code)}/turn/move`, { x, y }),
+  enterPlace: (code: string, place: string) =>
+    request<GameState>(`${roomPath(code)}/turn/enter`, { place }),
+  endTurn: (code: string) => request<GameState>(`${roomPath(code)}/turn/end`, {}),
 };

@@ -1,4 +1,5 @@
 import type { Card } from "./card.model";
+import type { Detective } from "./detective.model";
 import type { User } from "./user.model";
 
 /** Lifecycle states of a match/room (mirrors `game_status`). */
@@ -32,8 +33,8 @@ export interface GamePlayer {
   gameId: number;
   userId: number;
   user?: User;
-  characterCardId: number;
-  characterCard?: Card;
+  detectiveId: number;
+  detective?: Detective;
   turnOrder: number;
   /** Set when the pawn is inside a place; null when walking on the street. */
   currentPlaceCardId: number | null;
@@ -41,8 +42,6 @@ export interface GamePlayer {
   /** Street grid coordinates; null when the pawn is inside a place. */
   posX: number | null;
   posY: number | null;
-  /** Allows making a suggestion in the current place if pulled by another player. */
-  wasPulledToPlace: boolean;
   /** True after a wrong final accusation (the player can only refute suggestions). */
   isEliminated: boolean;
   lastSeenAt: string | null;

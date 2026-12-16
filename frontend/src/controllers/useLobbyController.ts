@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { detectivesApi, gamesApi, getErrorMessage } from "@/lib/api";
+import { detectivesApi, gamesApi } from "@/lib/api";
+import { useSyncedResource } from "@/lib/useSyncedResource";
 import {
   GameStatus,
   type Detective,
@@ -28,49 +29,30 @@ const POLL_INTERVAL_MS = 3000;
 export function useLobbyController(roomCode: string, currentUser: User) {
   const router = useRouter();
   const code = roomCode.toUpperCase();
-  const [room, setRoom] = useState<LobbyRoomState | null>(null);
   const [detectives, setDetectives] = useState<Detective[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
-  const [isStarting, setIsStarting] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const changeSeq = useRef(0);
-  const isLeavingRef = useRef(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    const poll = async () => {
-      const seq = changeSeq.current;
-      try {
-        const next = await gamesApi.get(code);
-        if (!cancelled && !isLeavingRef.current && seq === changeSeq.current) {
-          setRoom(next);
-        }
-      } catch {}
-      if (!cancelled) timer = setTimeout(poll, POLL_INTERVAL_MS);
-    };
-
-    Promise.all([gamesApi.join(code), detectivesApi.list()])
-      .then(([joined, list]) => {
-        if (cancelled) return;
-        setRoom(joined);
-        setDetectives(list);
-        timer = setTimeout(poll, POLL_INTERVAL_MS);
-      })
-      .catch((err) => {
-        if (!cancelled) setLoadError(getErrorMessage(err));
-      });
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [code]);
+  const {
+    data: room,
+    loadError,
+    actionError,
+    pendingAction,
+    run,
+    stop,
+  } = useSyncedResource<LobbyRoomState>({
+    key: code,
+    intervalMs: POLL_INTERVAL_MS,
+    load: async () => {
+      const [joined, list] = await Promise.all([
+        gamesApi.join(code),
+        detectivesApi.list(),
+      ]);
+      setDetectives(list);
+      return joined;
+    },
+    refresh: () => gamesApi.get(code),
+  });
 
   useEffect(() => {
     if (room?.status === GameStatus.InProgress) {
@@ -87,6 +69,9 @@ export function useLobbyController(roomCode: string, currentUser: User) {
 
   const isHost = room?.hostUserId === currentUser.id;
   const canStart = isHost && players.length >= MIN_PLAYERS_TO_START;
+  const isSaving = pendingAction === "detective";
+  const isStarting =
+    pendingAction === "start" || room?.status === GameStatus.InProgress;
 
   /** Maps each taken `detectiveId` to the lobby player holding it. */
   const ownerByDetectiveId = useMemo(() => {
@@ -104,17 +89,7 @@ export function useLobbyController(roomCode: string, currentUser: User) {
     const owner = ownerByDetectiveId.get(detectiveId);
     if (owner && owner.userId !== currentUser.id) return;
 
-    changeSeq.current += 1;
-    setIsSaving(true);
-    setActionError(null);
-    try {
-      setRoom(await gamesApi.changeDetective(code, detectiveId));
-    } catch (err) {
-      setActionError(getErrorMessage(err));
-      gamesApi.get(code).then(setRoom, () => undefined);
-    } finally {
-      setIsSaving(false);
-    }
+    await run("detective", () => gamesApi.changeDetective(code, detectiveId));
   };
 
   const copyRoomCode = async () => {
@@ -126,19 +101,11 @@ export function useLobbyController(roomCode: string, currentUser: User) {
 
   const startGame = async () => {
     if (!canStart || isStarting) return;
-    changeSeq.current += 1;
-    setIsStarting(true);
-    setActionError(null);
-    try {
-      setRoom(await gamesApi.start(code));
-    } catch (err) {
-      setActionError(getErrorMessage(err));
-      setIsStarting(false);
-    }
+    await run("start", () => gamesApi.start(code));
   };
 
   const leaveRoom = async () => {
-    isLeavingRef.current = true;
+    stop();
     setIsLeaving(true);
     try {
       await gamesApi.leave(code);

@@ -5,8 +5,9 @@ import { CardType, NoteMark, type Card } from "@/models";
 import { useNotebookController } from "@/controllers";
 
 interface NotebookViewProps {
-  cards?: Card[];
-  gamePlayerId?: number;
+  cards: Card[];
+  gamePlayerId: number;
+  ownedCardIds?: ReadonlySet<number>;
 }
 
 const CATEGORY_TABS: { type: CardType; label: string }[] = [
@@ -37,7 +38,11 @@ const MARK_STYLES: Record<
  * Pure presentation view for the player's private deduction notebook.
  * Mirrors `player_notes` with status cycling and optional 100-char notes.
  */
-export function NotebookView({ cards, gamePlayerId }: NotebookViewProps) {
+export function NotebookView({
+  cards,
+  gamePlayerId,
+  ownedCardIds,
+}: NotebookViewProps) {
   const {
     activeCategory,
     setActiveCategory,
@@ -49,7 +54,7 @@ export function NotebookView({ cards, gamePlayerId }: NotebookViewProps) {
     setCustomNote,
     resetNotes,
     maxNoteLength,
-  } = useNotebookController(cards, gamePlayerId);
+  } = useNotebookController(cards, gamePlayerId, ownedCardIds);
 
   const [confirmingReset, setConfirmingReset] = useState(false);
 
