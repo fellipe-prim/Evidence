@@ -1,0 +1,219 @@
+"use client";
+
+import type { User } from "@/models";
+import { useLobbyController } from "@/controllers";
+
+interface LobbyViewProps {
+  roomCode: string;
+  currentUser: User;
+}
+
+/**
+ * Pure presentation view for the pre-match waiting room (`/sala/[code]`).
+ * Allows each user to choose a unique detective skin before the match starts.
+ */
+export function LobbyView({ roomCode, currentUser }: LobbyViewProps) {
+  const {
+    room,
+    players,
+    localPlayer,
+    detectives,
+    ownerByDetectiveId,
+    isHost,
+    canStart,
+    minPlayers,
+    copied,
+    selectDetective,
+    copyRoomCode,
+    startGame,
+    leaveRoom,
+  } = useLobbyController(roomCode, currentUser);
+
+  return (
+    <div className="min-h-screen bg-zinc-950 p-4 text-zinc-100 sm:p-6">
+      <div className="mx-auto max-w-5xl space-y-6">
+        {/* Room header */}
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-900/90 px-5 py-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-amber-400">
+              Sala de Espera • Evidence
+            </p>
+            <h1 className="text-xl font-bold text-zinc-50">
+              Escolha sua skin de detetive
+            </h1>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs font-medium text-zinc-300">
+              {players.length} / {room.maxPlayers} jogadores
+            </span>
+
+            <button
+              type="button"
+              onClick={copyRoomCode}
+              className="cursor-pointer rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2 font-mono text-xs font-bold tracking-widest text-amber-200 transition hover:bg-amber-400/20"
+            >
+              {room.code} • {copied ? "Copiado!" : "Copiar código"}
+            </button>
+          </div>
+        </header>
+
+        <div className="grid items-start gap-6 lg:grid-cols-12">
+          {/* Detective skin picker */}
+          <section className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/90 p-5 lg:col-span-7">
+            <div>
+              <h2 className="text-base font-bold text-zinc-100">
+                Skins de Detetive
+              </h2>
+              <p className="text-xs text-zinc-400">
+                Cada jogador escolhe uma skin única para seu peão antes da
+                partida começar.
+              </p>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              {detectives.map((skin) => {
+                const owner = ownerByDetectiveId.get(skin.id);
+                const isMine = localPlayer?.detectiveId === skin.id;
+                const isTakenByOther = Boolean(owner && !isMine);
+
+                return (
+                  <button
+                    key={skin.id}
+                    type="button"
+                    disabled={isTakenByOther}
+                    onClick={() => selectDetective(skin.id)}
+                    className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition ${isMine
+                      ? "border-amber-400 bg-amber-400/15 ring-1 ring-amber-400/60"
+                      : isTakenByOther
+                        ? "cursor-not-allowed border-zinc-800 bg-zinc-950/50 opacity-55"
+                        : "cursor-pointer border-zinc-800 bg-zinc-950 hover:border-zinc-600"
+                      }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      {/* Avatar slot ready for skin artwork (`avatarUrl`), falling back to pawn color */}
+                      <div
+                        className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/25 bg-zinc-900 shadow"
+                        style={{
+                          backgroundImage: skin.avatarUrl
+                            ? `url('${skin.avatarUrl}')`
+                            : undefined,
+                          backgroundSize: "cover",
+                          backgroundPosition: "center",
+                        }}
+                      >
+                        {!skin.avatarUrl && (
+                          <span
+                            className="h-5 w-5 rounded-full border-2 border-white/80 shadow"
+                            style={{ backgroundColor: skin.color }}
+                          />
+                        )}
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-zinc-100">
+                          {skin.name}
+                        </p>
+                        <p className="truncate text-[11px] text-zinc-400">
+                          {isTakenByOther
+                            ? `Em uso por ${owner?.username ?? "outro jogador"}`
+                            : skin.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    {isMine && (
+                      <span className="shrink-0 rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-zinc-950">
+                        Sua skin
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Players list & room actions */}
+          <aside className="space-y-4 lg:col-span-5">
+            <section className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-900/90 p-5">
+              <h2 className="text-base font-bold text-zinc-100">
+                Jogadores na Sala
+              </h2>
+
+              <div className="space-y-2">
+                {players.map((player) => {
+                  const isRoomHost = player.userId === room.hostUserId;
+                  const isYou = player.userId === currentUser.id;
+                  return (
+                    <div
+                      key={player.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          className="h-4 w-4 shrink-0 rounded-full border-2 border-white/60"
+                          style={{ backgroundColor: player.detective.color }}
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold text-zinc-100">
+                            {player.username}
+                            {isYou && (
+                              <span className="ml-1.5 font-normal text-zinc-400">
+                                (você)
+                              </span>
+                            )}
+                          </p>
+                          <p className="truncate text-[11px] text-zinc-400">
+                            {player.detective.name}
+                          </p>
+                        </div>
+                      </div>
+
+                      {isRoomHost && (
+                        <span className="shrink-0 rounded-md border border-amber-400/35 bg-amber-400/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                          Anfitrião
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="space-y-2.5 rounded-2xl border border-zinc-800 bg-zinc-900/90 p-5">
+              {isHost ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={!canStart}
+                    onClick={startGame}
+                    className="w-full cursor-pointer rounded-xl bg-amber-400 px-4 py-3 text-sm font-bold text-zinc-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    Iniciar Partida
+                  </button>
+                  {!canStart && (
+                    <p className="text-center text-xs text-zinc-400">
+                      Mínimo de {minPlayers} jogadores para iniciar.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-3 text-center text-xs text-zinc-400">
+                  Aguardando o anfitrião iniciar a partida...
+                </p>
+              )}
+
+              <button
+                type="button"
+                onClick={leaveRoom}
+                className="w-full cursor-pointer rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-2.5 text-xs font-semibold text-zinc-300 transition hover:border-zinc-500"
+              >
+                Sair da Sala
+              </button>
+            </section>
+          </aside>
+        </div>
+      </div>
+    </div>
+  );
+}

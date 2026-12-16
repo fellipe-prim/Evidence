@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   BOARD_GRID_SIZE,
   CardType,
@@ -60,11 +61,16 @@ const ALL_GRID_COORDS = Array.from(
   })
 );
 
+interface BoardViewProps {
+  /** Optional match room code displayed in the top bar. */
+  roomCode?: string;
+}
+
 /**
  * Pure presentation view for the 27x27 city board.
  * Delegates all movement rules and state updates to `useBoardController`.
  */
-export function BoardView() {
+export function BoardView({ roomCode }: BoardViewProps) {
   const {
     places,
     lookup,
@@ -127,12 +133,27 @@ export function BoardView() {
         {/* Top bar */}
         <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-900/90 px-5 py-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400">
-              Evidence • Grid {BOARD_GRID_SIZE}×{BOARD_GRID_SIZE}
-            </p>
-            <h1 className="text-lg font-bold text-zinc-50 sm:text-xl">
-              Tabuleiro da Cidade
-            </h1>
+            <div className="flex items-center gap-2">
+              <p className="text-xs font-semibold uppercase tracking-widest text-zinc-400">
+                Evidence • Grid {BOARD_GRID_SIZE}×{BOARD_GRID_SIZE}
+              </p>
+              {roomCode && (
+                <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-300">
+                  #{roomCode.toUpperCase()}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-3">
+              <h1 className="text-lg font-bold text-zinc-50 sm:text-xl">
+                Tabuleiro da Cidade
+              </h1>
+              <Link
+                href="/"
+                className="text-xs text-zinc-400 underline underline-offset-4 transition hover:text-amber-300"
+              >
+                Início
+              </Link>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
