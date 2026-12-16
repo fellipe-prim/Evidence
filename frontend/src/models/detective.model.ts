@@ -8,7 +8,7 @@ export interface Detective {
   description: string;
   /** Pawn color shown on the board and lobby list. */
   color: string;
-  /** Optional skin illustration URL populated by the future detectives CRUD. */
+  /** Skin portrait URL stored under `public/detectives/` (or returned by future CRUD). */
   avatarUrl?: string | null;
   /** Home place card: the pawn starts on the street next to its door. */
   startPlaceCardId: number;
