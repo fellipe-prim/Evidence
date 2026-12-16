@@ -6,3 +6,4 @@ export * from "./suggestion.model";
 export * from "./accusation.model";
 export * from "./note.model";
 export * from "./board.model";
+export * from "./lobby.model";

@@ -1,4 +1,4 @@
-import type { User } from "@/models";
+import type { Detective, LobbyRoomState, User } from "@/models";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 
@@ -11,11 +11,19 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, body?: unknown): Promise<T> {
+export function getErrorMessage(error: unknown): string {
+  return error instanceof ApiError
+    ? error.message
+    : "Ocorreu um erro inesperado. Tente novamente.";
+}
+
+type Method = "GET" | "POST" | "PATCH";
+
+async function request<T>(path: string, body?: unknown, method?: Method): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${API_URL}/api${path}`, {
-      method: body === undefined ? "GET" : "POST",
+      method: method ?? (body === undefined ? "GET" : "POST"),
       credentials: "include",
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -48,4 +56,21 @@ export const authApi = {
     request<User>("/auth/register", input),
   guest: (input: { username: string }) => request<User>("/auth/guest", input),
   logout: () => request<void>("/auth/logout", {}),
+};
+
+export const detectivesApi = {
+  list: () => request<Detective[]>("/detectives"),
+};
+
+const roomPath = (code: string) => `/games/${encodeURIComponent(code)}`;
+
+export const gamesApi = {
+  create: (detectiveId?: number) => request<LobbyRoomState>("/games", { detectiveId }),
+  get: (code: string) => request<LobbyRoomState>(roomPath(code)),
+  join: (code: string, detectiveId?: number) =>
+    request<LobbyRoomState>(`${roomPath(code)}/join`, { detectiveId }),
+  changeDetective: (code: string, detectiveId: number) =>
+    request<LobbyRoomState>(`${roomPath(code)}/me`, { detectiveId }, "PATCH"),
+  start: (code: string) => request<LobbyRoomState>(`${roomPath(code)}/start`, {}),
+  leave: (code: string) => request<void>(`${roomPath(code)}/leave`, {}),
 };

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { User } from "@/models";
 import { useLobbyController } from "@/controllers";
 
@@ -23,11 +24,36 @@ export function LobbyView({ roomCode, currentUser }: LobbyViewProps) {
     canStart,
     minPlayers,
     copied,
+    loadError,
+    actionError,
+    isSaving,
+    isLeaving,
+    isStarting,
     selectDetective,
     copyRoomCode,
     startGame,
     leaveRoom,
   } = useLobbyController(roomCode, currentUser);
+
+  if (!room) {
+    return (
+      <main className="flex min-h-screen flex-1 items-center justify-center bg-zinc-950 p-4 text-zinc-100">
+        {loadError ? (
+          <div className="max-w-sm space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/90 p-6 text-center">
+            <p className="text-sm text-red-200">{loadError}</p>
+            <Link
+              href="/"
+              className="inline-block rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-2.5 text-xs font-semibold text-zinc-300 transition hover:border-zinc-500"
+            >
+              Voltar ao início
+            </Link>
+          </div>
+        ) : (
+          <p className="text-zinc-400">Entrando na sala...</p>
+        )}
+      </main>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-zinc-950 p-4 text-zinc-100 sm:p-6">
@@ -81,7 +107,7 @@ export function LobbyView({ roomCode, currentUser }: LobbyViewProps) {
                   <button
                     key={skin.id}
                     type="button"
-                    disabled={isTakenByOther}
+                    disabled={isTakenByOther || isSaving}
                     onClick={() => selectDetective(skin.id)}
                     className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition ${isMine
                       ? "border-amber-400 bg-amber-400/15 ring-1 ring-amber-400/60"
@@ -119,6 +145,11 @@ export function LobbyView({ roomCode, currentUser }: LobbyViewProps) {
                             ? `Em uso por ${owner?.username ?? "outro jogador"}`
                             : skin.description}
                         </p>
+                        {skin.startPlace && (
+                          <p className="truncate text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+                            Começa em: {skin.startPlace.name}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -131,6 +162,12 @@ export function LobbyView({ roomCode, currentUser }: LobbyViewProps) {
                 );
               })}
             </div>
+
+            {actionError && (
+              <p className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+                {actionError}
+              </p>
+            )}
           </section>
 
           {/* Players list & room actions */}
@@ -185,11 +222,11 @@ export function LobbyView({ roomCode, currentUser }: LobbyViewProps) {
                 <>
                   <button
                     type="button"
-                    disabled={!canStart}
+                    disabled={!canStart || isStarting}
                     onClick={startGame}
                     className="w-full cursor-pointer rounded-xl bg-amber-400 px-4 py-3 text-sm font-bold text-zinc-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-45"
                   >
-                    Iniciar Partida
+                    {isStarting ? "Iniciando..." : "Iniciar Partida"}
                   </button>
                   {!canStart && (
                     <p className="text-center text-xs text-zinc-400">
@@ -205,10 +242,11 @@ export function LobbyView({ roomCode, currentUser }: LobbyViewProps) {
 
               <button
                 type="button"
+                disabled={isLeaving}
                 onClick={leaveRoom}
-                className="w-full cursor-pointer rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-2.5 text-xs font-semibold text-zinc-300 transition hover:border-zinc-500"
+                className="w-full cursor-pointer rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-2.5 text-xs font-semibold text-zinc-300 transition hover:border-zinc-500 disabled:cursor-wait disabled:opacity-60"
               >
-                Sair da Sala
+                {isLeaving ? "Saindo..." : "Sair da Sala"}
               </button>
             </section>
           </aside>
