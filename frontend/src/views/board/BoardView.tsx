@@ -1,13 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { BOARD_GRID_SIZE, CardType, type DoorDirection } from "@/models";
+import {
+  BOARD_GRID_SIZE,
+  CardType,
+  ResponseResult,
+  type Card,
+  type DoorDirection,
+} from "@/models";
 import { coordKey, MOCK_CARDS, useBoardController } from "@/controllers";
 import {
   HypothesisModal,
   type HypothesisMode,
   type HypothesisSelection,
 } from "@/views/game/HypothesisModal";
+import { RefutationModal } from "@/views/game/RefutationModal";
 import { HandView } from "@/views/hand/HandView";
 import { NotebookView } from "@/views/notebook/NotebookView";
 
@@ -26,6 +33,9 @@ const MOCK_PLAYER_HAND = [
   MOCK_CARDS[15],
 ];
 
+/** Sample incoming suggestion used to preview the refutation modal locally. */
+const MOCK_INCOMING_SUGGESTION = [MOCK_CARDS[0], MOCK_CARDS[7], MOCK_CARDS[12]];
+
 /** Top-down board texture paths stored under `public/board/`. */
 const PLACE_TEXTURES: Record<string, string> = {
   restaurante: "/board/restaurante.jpg",
@@ -36,13 +46,9 @@ const PLACE_TEXTURES: Record<string, string> = {
   prefeitura: "/board/prefeitura.jpg",
   mansao: "/board/mansao.jpg",
   cemiterio: "/board/cemiterio.jpg",
+  estacao: "/board/estacao.jpg",
   boate: "/board/boate.jpg",
   praca: "/board/praca.jpg",
-};
-
-/** Fallback colors for places whose texture is not yet available. */
-const PLACE_FALLBACK_COLORS: Record<string, string> = {
-  estacao: "#1f4d4f",
 };
 
 /** Precomputed list of all grid coordinates (row-major). */
@@ -75,6 +81,7 @@ export function BoardView() {
   } = useBoardController();
 
   const [modalMode, setModalMode] = useState<HypothesisMode | null>(null);
+  const [showRefutationPreview, setShowRefutationPreview] = useState(false);
   const [lastActionNote, setLastActionNote] = useState<string | null>(null);
 
   const currentBoardPlace = currentPawn?.placeId
@@ -100,6 +107,18 @@ export function BoardView() {
       `${prefix}: ${suspect?.name ?? "?"} com ${weapon?.name ?? "?"} em ${place?.name ?? "?"}.`
     );
     setModalMode(null);
+  };
+
+  const handleRefutationRespond = (
+    result: ResponseResult,
+    shownCard?: Card
+  ) => {
+    setLastActionNote(
+      result === ResponseResult.Showed && shownCard
+        ? `Refutação enviada: você mostrou "${shownCard.name}" em segredo.`
+        : "Refutação enviada: você passou a vez."
+    );
+    setShowRefutationPreview(false);
   };
 
   return (
@@ -143,6 +162,13 @@ export function BoardView() {
               className="cursor-pointer rounded-xl border border-red-500/50 bg-red-600/20 px-3.5 py-2 text-xs font-semibold text-red-200 transition hover:bg-red-600/35"
             >
               Acusar
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowRefutationPreview(true)}
+              className="cursor-pointer rounded-xl border border-sky-500/40 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
+            >
+              Simular Refutação
             </button>
             <button
               type="button"
@@ -249,8 +275,7 @@ export function BoardView() {
                     style={{
                       gridColumn: `${place.x1 + 1} / ${place.x2 + 2}`,
                       gridRow: `${place.y1 + 1} / ${place.y2 + 2}`,
-                      backgroundColor:
-                        PLACE_FALLBACK_COLORS[place.id] ?? "#27272a",
+                      backgroundColor: "#27272a",
                       backgroundImage: texture ? `url('${texture}')` : undefined,
                       backgroundSize: "cover",
                       backgroundPosition: "center",
@@ -364,6 +389,16 @@ export function BoardView() {
           lockedPlaceCard={currentPlaceCard}
           onClose={() => setModalMode(null)}
           onSubmit={handleHypothesisSubmit}
+        />
+      )}
+
+      {showRefutationPreview && (
+        <RefutationModal
+          authorName="Jogador 2"
+          suggestedCards={MOCK_INCOMING_SUGGESTION}
+          playerHand={MOCK_PLAYER_HAND}
+          onRespond={handleRefutationRespond}
+          onClose={() => setShowRefutationPreview(false)}
         />
       )}
     </div>
