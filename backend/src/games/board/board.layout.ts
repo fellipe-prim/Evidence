@@ -1,0 +1,135 @@
+export const BOARD_GRID_SIZE = 27;
+
+export type DoorDirection = 'up' | 'down' | 'left' | 'right';
+
+export interface BoardCoord {
+  x: number;
+  y: number;
+}
+
+export interface BoardDoor extends BoardCoord {
+  direction: DoorDirection;
+}
+
+export interface BoardPlace {
+  id: string;
+  name: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  doors: BoardDoor[];
+}
+
+export const BOARD_PLACES: readonly BoardPlace[] = [
+  {
+    id: 'restaurante',
+    name: 'Restaurante',
+    x1: 0,
+    y1: 0,
+    x2: 4,
+    y2: 4,
+    doors: [{ x: 2, y: 5, direction: 'up' }],
+  },
+  {
+    id: 'hotel',
+    name: 'Hotel',
+    x1: 9,
+    y1: 0,
+    x2: 17,
+    y2: 4,
+    doors: [
+      { x: 11, y: 5, direction: 'up' },
+      { x: 15, y: 5, direction: 'up' },
+    ],
+  },
+  {
+    id: 'hospital',
+    name: 'Hospital',
+    x1: 22,
+    y1: 0,
+    x2: 26,
+    y2: 4,
+    doors: [{ x: 24, y: 5, direction: 'up' }],
+  },
+  {
+    id: 'banco',
+    name: 'Banco',
+    x1: 0,
+    y1: 7,
+    x2: 4,
+    y2: 11,
+    doors: [{ x: 5, y: 9, direction: 'left' }],
+  },
+  {
+    id: 'floricultura',
+    name: 'Floricultura',
+    x1: 0,
+    y1: 15,
+    x2: 4,
+    y2: 19,
+    doors: [{ x: 5, y: 17, direction: 'left' }],
+  },
+  {
+    id: 'prefeitura',
+    name: 'Prefeitura',
+    x1: 22,
+    y1: 7,
+    x2: 26,
+    y2: 11,
+    doors: [{ x: 21, y: 9, direction: 'right' }],
+  },
+  {
+    id: 'mansao',
+    name: 'Mansão',
+    x1: 22,
+    y1: 15,
+    x2: 26,
+    y2: 19,
+    doors: [{ x: 21, y: 17, direction: 'right' }],
+  },
+  {
+    id: 'cemiterio',
+    name: 'Cemitério',
+    x1: 0,
+    y1: 22,
+    x2: 4,
+    y2: 26,
+    doors: [{ x: 2, y: 21, direction: 'down' }],
+  },
+  {
+    id: 'estacao',
+    name: 'Estação de Trem',
+    x1: 9,
+    y1: 22,
+    x2: 17,
+    y2: 26,
+    doors: [
+      { x: 11, y: 21, direction: 'down' },
+      { x: 15, y: 21, direction: 'down' },
+    ],
+  },
+  {
+    id: 'boate',
+    name: 'Boate',
+    x1: 22,
+    y1: 22,
+    x2: 26,
+    y2: 26,
+    doors: [{ x: 24, y: 21, direction: 'down' }],
+  },
+  {
+    id: 'praca',
+    name: 'Praça Central',
+    x1: 9,
+    y1: 9,
+    x2: 17,
+    y2: 17,
+    doors: [
+      { x: 13, y: 8, direction: 'down' },
+      { x: 13, y: 18, direction: 'up' },
+      { x: 8, y: 13, direction: 'right' },
+      { x: 18, y: 13, direction: 'left' },
+    ],
+  },
+];

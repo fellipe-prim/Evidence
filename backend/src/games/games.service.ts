@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { randomInt } from 'node:crypto';
-import { DataSource, type EntityManager } from 'typeorm';
+import { DataSource } from 'typeorm';
 import { Card } from '../cards/entities/card.entity';
 import { uniqueViolation } from '../common/utils/unique-violation';
 import { DetectivesService } from '../detectives/detectives.service';
@@ -17,8 +17,14 @@ import { GameSolution } from './entities/game-solution.entity';
 import { PlayerHand } from './entities/player-hand.entity';
 import { GameStatus } from './enums/game-status.enum';
 import { TurnPhase } from './enums/turn-phase.enum';
+import { assertWaiting, findPlayer } from './game-assertions';
 import {
-  deal,
+  GameLockService,
+  normalizeCode,
+  type LockedGameWork,
+} from './game-lock.service';
+import {
+  deal, 
   drawSolution,
   MIN_PLAYERS_TO_START,
   shuffle,
@@ -37,6 +43,7 @@ const UNIQUE_MESSAGES: Record<string, string> = {
 export class GamesService {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly gameLock: GameLockService,
     private readonly detectivesService: DetectivesService,
   ) {}
 
@@ -114,8 +121,7 @@ export class GamesService {
       const players = await manager
         .getRepository(GamePlayer)
         .findBy({ gameId: game.id });
-      const me = players.find((player) => player.userId === userId);
-      if (!me) throw new ForbiddenException('Você não está nesta sala');
+      const me = findPlayer(players, userId);
       if (me.detectiveId === detectiveId) return;
 
       const others = players.filter((player) => player.id !== me.id);
@@ -224,28 +230,8 @@ export class GamesService {
     return this.findRoom(code);
   }
 
-  private async inLockedGame(
-    code: string,
-    work: (manager: EntityManager, game: Game) => Promise<void>,
-  ): Promise<void> {
-    try {
-      await this.dataSource.transaction(async (manager) => {
-        const game = await manager.getRepository(Game).findOne({
-          where: { code: normalizeCode(code) },
-          lock: { mode: 'pessimistic_write' },
-        });
-        if (!game) throw new NotFoundException('Sala não encontrada');
-        await work(manager, game);
-      });
-    } catch (error) {
-      const constraint = uniqueViolation(error);
-      if (constraint !== null) {
-        throw new ConflictException(
-          UNIQUE_MESSAGES[constraint] ?? 'Conflito ao atualizar a sala',
-        );
-      }
-      throw error;
-    }
+  private inLockedGame(code: string, work: LockedGameWork<void>) {
+    return this.gameLock.run(code, work, UNIQUE_MESSAGES);
   }
 
   private async pickDetective(
@@ -268,20 +254,6 @@ export class GamesService {
     if (!free) throw new ConflictException('Não há detetives disponíveis');
     return free.id;
   }
-}
-
-function assertWaiting(game: Game): void {
-  if (game.status !== GameStatus.Waiting) {
-    throw new ConflictException(
-      game.status === GameStatus.InProgress
-        ? 'A partida já começou'
-        : 'Esta sala não está mais aberta',
-    );
-  }
-}
-
-function normalizeCode(code: string): string {
-  return code.trim().toUpperCase();
 }
 
 function generateCode(): string {
