@@ -91,10 +91,11 @@ export function LobbyView({ roomCode, currentUser }: LobbyViewProps) {
                       }`}
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      {/* Avatar slot ready for skin artwork (`avatarUrl`), falling back to pawn color */}
+                      {/* Portrait slot showcasing the Disco Elysium-style detective skin */}
                       <div
-                        className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/25 bg-zinc-900 shadow"
+                        className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 bg-zinc-900 shadow-md"
                         style={{
+                          borderColor: skin.color,
                           backgroundImage: skin.avatarUrl
                             ? `url('${skin.avatarUrl}')`
                             : undefined,
@@ -150,10 +151,24 @@ export function LobbyView({ roomCode, currentUser }: LobbyViewProps) {
                       className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5"
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <span
-                          className="h-4 w-4 shrink-0 rounded-full border-2 border-white/60"
-                          style={{ backgroundColor: player.detective.color }}
-                        />
+                        <div
+                          className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border-2 bg-zinc-900"
+                          style={{
+                            borderColor: player.detective.color,
+                            backgroundImage: player.detective.avatarUrl
+                              ? `url('${player.detective.avatarUrl}')`
+                              : undefined,
+                            backgroundSize: "cover",
+                            backgroundPosition: "center",
+                          }}
+                        >
+                          {!player.detective.avatarUrl && (
+                            <span
+                              className="h-3.5 w-3.5 rounded-full border border-white/60"
+                              style={{ backgroundColor: player.detective.color }}
+                            />
+                          )}
+                        </div>
                         <div className="min-w-0">
                           <p className="truncate text-xs font-bold text-zinc-100">
                             {player.username}

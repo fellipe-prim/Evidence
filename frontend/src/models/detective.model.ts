@@ -5,7 +5,7 @@ export interface Detective {
   description: string;
   /** Pawn color shown on the board and lobby list. */
   color: string;
-  /** Optional skin illustration URL populated by the future detectives CRUD. */
+  /** Skin portrait URL stored under `public/detectives/` (or returned by future CRUD). */
   avatarUrl?: string | null;
 }
 
@@ -14,38 +14,43 @@ export const MOCK_DETECTIVES: Detective[] = [
   {
     id: 1,
     name: "Detetive Carmesim",
-    description: "Sobretudo vermelho e lupa clássica",
+    description: "Sobretudo bordô e olhar calculista",
     color: "#dc2626",
+    avatarUrl: "/detectives/carmesim.jpg",
   },
   {
     id: 2,
     name: "Detetive Âmbar",
-    description: "Chapéu fedora e capa mostarda",
+    description: "Veterano de chapéu fedora e capa mostarda",
     color: "#d97706",
+    avatarUrl: "/detectives/ambar.jpg",
   },
   {
     id: 3,
     name: "Detetive Safira",
-    description: "Terno azul-marinho e caderno de pistas",
+    description: "Analítico de terno azul-marinho",
     color: "#2563eb",
+    avatarUrl: "/detectives/safira.jpg",
   },
   {
     id: 4,
     name: "Detetive Esmeralda",
-    description: "Capa verde-escuro e lanterna",
+    description: "Boina clássica e sobretudo verde-escuro",
     color: "#16a34a",
+    avatarUrl: "/detectives/esmeralda.jpg",
   },
   {
     id: 5,
     name: "Detetive Violeta",
-    description: "Estilo noir roxo com cachimbo",
+    description: "Comissário veterano de casaco escuro",
     color: "#9333ea",
+    avatarUrl: "/detectives/violeta.jpg",
   },
   {
     id: 6,
     name: "Detetive Prata",
-    description: "Trench coat claro e óculos escuros",
+    description: "Agente infiltrada de óculos escuros",
     color: "#e4e4e7",
+    avatarUrl: "/detectives/prata.jpg",
   },
 ];
-
