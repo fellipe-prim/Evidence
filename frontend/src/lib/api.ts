@@ -1,12 +1,6 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
+import type { User } from "@/models";
 
-export interface User {
-  id: number;
-  username: string;
-  email: string | null;
-  isGuest: boolean;
-  createdAt: string;
-}
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 
 export class ApiError extends Error {
   constructor(

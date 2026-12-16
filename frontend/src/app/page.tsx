@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { authApi } from "@/lib/api";
 import type { User } from "@/models";
-import { BoardView } from "@/views";
+import { HomeView } from "@/views";
 
 export default function HomePage() {
   const router = useRouter();
@@ -19,11 +19,11 @@ export default function HomePage() {
 
   if (!user) {
     return (
-      <main className="flex flex-1 items-center justify-center">
+      <main className="flex flex-1 items-center justify-center bg-zinc-950 text-zinc-400">
         Carregando...
       </main>
     );
   }
 
-  return <BoardView />;
+  return <HomeView currentUser={user} />;
 }
