@@ -16,6 +16,11 @@ import {
   type HypothesisSelection,
 } from "@/views/game/HypothesisModal";
 import { RefutationModal } from "@/views/game/RefutationModal";
+import { GameLogView } from "@/views/game/GameLogView";
+import {
+  GameOverModal,
+  type GameOverOutcome,
+} from "@/views/game/GameOverModal";
 import { HandView } from "@/views/hand/HandView";
 import { NotebookView } from "@/views/notebook/NotebookView";
 
@@ -36,6 +41,9 @@ const MOCK_PLAYER_HAND = [
 
 /** Sample incoming suggestion used to preview the refutation modal locally. */
 const MOCK_INCOMING_SUGGESTION = [MOCK_CARDS[0], MOCK_CARDS[7], MOCK_CARDS[12]];
+
+/** Temporary mock solution envelope used to test victory/elimination locally. */
+const MOCK_SOLUTION_CARDS = [MOCK_CARDS[1], MOCK_CARDS[7], MOCK_CARDS[21]];
 
 /** Top-down board texture paths stored under `public/board/`. */
 const PLACE_TEXTURES: Record<string, string> = {
@@ -80,6 +88,8 @@ export function BoardView({ roomCode }: BoardViewProps) {
     reachableTiles,
     enterablePlaces,
     statusMessage,
+    logs,
+    addLog,
     rollDice,
     moveToTile,
     enterPlace,
@@ -88,7 +98,8 @@ export function BoardView({ roomCode }: BoardViewProps) {
 
   const [modalMode, setModalMode] = useState<HypothesisMode | null>(null);
   const [showRefutationPreview, setShowRefutationPreview] = useState(false);
-  const [lastActionNote, setLastActionNote] = useState<string | null>(null);
+  const [gameOverOutcome, setGameOverOutcome] =
+    useState<GameOverOutcome | null>(null);
 
   const currentBoardPlace = currentPawn?.placeId
     ? places.find((item) => item.id === currentPawn.placeId)
@@ -108,11 +119,28 @@ export function BoardView({ roomCode }: BoardViewProps) {
     const suspect = MOCK_CARDS.find((c) => c.id === selection.suspectCardId);
     const weapon = MOCK_CARDS.find((c) => c.id === selection.weaponCardId);
     const place = MOCK_CARDS.find((c) => c.id === selection.placeCardId);
-    const prefix = modalMode === "accusation" ? "Acusação" : "Palpite";
+    const isAccusation = modalMode === "accusation";
 
-    setLastActionNote(
-      `${prefix}: ${suspect?.name ?? "?"} com ${weapon?.name ?? "?"} em ${place?.name ?? "?"}.`
+    addLog(
+      isAccusation ? "accusation" : "suggestion",
+      `${currentPawn?.name ?? "Você"} ${isAccusation ? "acusou" : "palpitou"}: ${suspect?.name ?? "?"} com ${weapon?.name ?? "?"} em ${place?.name ?? "?"}.`
     );
+
+    if (isAccusation) {
+      const isCorrect =
+        selection.suspectCardId === MOCK_SOLUTION_CARDS[0].id &&
+        selection.weaponCardId === MOCK_SOLUTION_CARDS[1].id &&
+        selection.placeCardId === MOCK_SOLUTION_CARDS[2].id;
+
+      setGameOverOutcome(isCorrect ? "victory" : "eliminated");
+      addLog(
+        "system",
+        isCorrect
+          ? `${currentPawn?.name ?? "Você"} acertou a acusação e venceu a partida!`
+          : `${currentPawn?.name ?? "Você"} errou a acusação e foi eliminado.`
+      );
+    }
+
     setModalMode(null);
   };
 
@@ -120,10 +148,11 @@ export function BoardView({ roomCode }: BoardViewProps) {
     result: ResponseResult,
     shownCard?: Card
   ) => {
-    setLastActionNote(
+    addLog(
+      "refutation",
       result === ResponseResult.Showed && shownCard
-        ? `Refutação enviada: você mostrou "${shownCard.name}" em segredo.`
-        : "Refutação enviada: você passou a vez."
+        ? `Você refutou mostrando "${shownCard.name}" em segredo.`
+        : "Você passou a vez na refutação."
     );
     setShowRefutationPreview(false);
   };
@@ -352,12 +381,6 @@ export function BoardView({ roomCode }: BoardViewProps) {
                 {statusMessage}
               </p>
 
-              {lastActionNote && (
-                <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
-                  {lastActionNote}
-                </p>
-              )}
-
               <div className="space-y-1.5 rounded-xl border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs">
                 <p className="font-sans text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                   Espelho game_players
@@ -384,6 +407,8 @@ export function BoardView({ roomCode }: BoardViewProps) {
             </section>
 
             <NotebookView />
+
+            <GameLogView entries={logs} />
 
             <section className="space-y-2 rounded-2xl border border-zinc-800 bg-zinc-900/90 p-4 text-xs text-zinc-400">
               <h3 className="text-sm font-bold text-zinc-100">Legenda</h3>
@@ -421,6 +446,16 @@ export function BoardView({ roomCode }: BoardViewProps) {
           playerHand={MOCK_PLAYER_HAND}
           onRespond={handleRefutationRespond}
           onClose={() => setShowRefutationPreview(false)}
+        />
+      )}
+
+      {gameOverOutcome && (
+        <GameOverModal
+          outcome={gameOverOutcome}
+          winnerName={currentPawn?.name ?? "Você"}
+          solutionCards={MOCK_SOLUTION_CARDS}
+          roomCode={roomCode}
+          onContinueSpectating={() => setGameOverOutcome(null)}
         />
       )}
     </div>
