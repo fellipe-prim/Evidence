@@ -19,7 +19,12 @@ export class User {
   @Column({ type: 'varchar', nullable: true })
   email: string | null;
 
-  @Column({ name: 'password_hash', type: 'varchar', nullable: true })
+  @Column({
+    name: 'password_hash',
+    type: 'varchar',
+    nullable: true,
+    select: false,
+  })
   passwordHash: string | null;
 
   @Column({ name: 'is_guest', type: 'boolean', default: false })
