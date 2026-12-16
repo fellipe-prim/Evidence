@@ -26,14 +26,18 @@ export interface BoardPlace {
   y1: number;
   x2: number;
   y2: number;
-  /** Flags the central plaza in the middle of the map. */
+  /**
+   * Flags the central plaza in the middle of the map (layout only).
+   * It is still a regular place with a card: suggestions are allowed there.
+   */
   isPlaza?: boolean;
   /** Adjacent street tiles that act as entrance/exit doors for this place. */
   doors: BoardDoor[];
 }
 
 /**
- * Symmetric 27x27 city layout: 10 perimeter places + Praça Central (9x9) at center.
+ * Symmetric 27x27 city layout: 10 perimeter places + Praça Central (9x9) at center,
+ * 11 places in total, each one matching a place card (`Card.slug === BoardPlace.id`).
  * All buildings use odd dimensions so entrances align cleanly with streets and walkways.
  */
 export const BOARD_PLACES: BoardPlace[] = [

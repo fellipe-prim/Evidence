@@ -28,10 +28,10 @@ const DOOR_ARROWS: Record<DoorDirection, string> = {
 
 /** Temporary mock hand until cards are dealt by the NestJS backend. */
 const MOCK_PLAYER_HAND = [
-  MOCK_CARDS[0],
-  MOCK_CARDS[6],
-  MOCK_CARDS[12],
-  MOCK_CARDS[15],
+  MOCK_CARDS[0], // Médica
+  MOCK_CARDS[8], // Pé de Cabra
+  MOCK_CARDS[16], // Restaurante
+  MOCK_CARDS[26], // Praça Central
 ];
 
 /** Sample incoming suggestion used to preview the refutation modal locally. */
@@ -94,12 +94,13 @@ export function BoardView({ roomCode }: BoardViewProps) {
     ? places.find((item) => item.id === currentPawn.placeId)
     : undefined;
 
+  // Every place, Praça Central included, has a card: suggestions are allowed in any of them.
   const currentPlaceCard =
-    currentBoardPlace && !currentBoardPlace.isPlaza
+    currentBoardPlace
       ? (MOCK_CARDS.find(
           (card) =>
             card.type === CardType.Place &&
-            card.name === currentBoardPlace.name
+            card.slug === currentBoardPlace.id
         ) ?? null)
       : null;
 
