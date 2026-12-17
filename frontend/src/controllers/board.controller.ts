@@ -147,6 +147,10 @@ function enteredPlace(
   return used > 0 && placeId && placeId !== activePawn.placeId ? placeId : null;
 }
 
+/**
+ * Computes all street tiles and places reachable within up to `steps` orthogonal moves via BFS.
+ * Allows stopping on any street tile at distance 1..steps (e.g., reaching a diagonal tile in 2 steps).
+ */
 export function computeReachableMoves(
   activePawn: BoardPawn,
   steps: number,
@@ -158,35 +162,46 @@ export function computeReachableMoves(
   const context = steps > 0 ? createWalkContext(activePawn, allPawns, places) : null;
   if (!context) return { tiles, places: reachablePlaces };
 
-  const trail = new Set<string>();
-  const visit = (x: number, y: number, used: number) => {
-    const key = coordKey(x, y);
-    const placeId = enteredPlace(context, activePawn, key, used);
-    if (placeId) {
-      reachablePlaces.add(placeId);
-      tiles.add(key);
-    }
-    if (used === steps) {
-      if (!context.lookup.doorToPlace.has(key)) tiles.add(key);
-      return;
-    }
-    for (const next of context.neighbors(x, y)) {
-      const nextKey = coordKey(next.x, next.y);
-      if (trail.has(nextKey)) continue;
-      trail.add(nextKey);
-      visit(next.x, next.y, used + 1);
-      trail.delete(nextKey);
-    }
-  };
+  const visited = new Map<string, number>();
+  const queue: WalkStart[] = [];
 
   for (const start of context.starts) {
-    trail.add(coordKey(start.x, start.y));
-    visit(start.x, start.y, start.used);
-    trail.delete(coordKey(start.x, start.y));
+    if (start.used > steps) continue;
+    const key = coordKey(start.x, start.y);
+    visited.set(key, start.used);
+    queue.push(start);
   }
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    const key = coordKey(current.x, current.y);
+
+    if (current.used > 0) {
+      const placeId = enteredPlace(context, activePawn, key, current.used);
+      if (placeId) {
+        reachablePlaces.add(placeId);
+        tiles.add(key);
+      } else if (!context.lookup.doorToPlace.has(key)) {
+        tiles.add(key);
+      }
+    }
+
+    if (current.used >= steps) continue;
+
+    for (const next of context.neighbors(current.x, current.y)) {
+      const nextKey = coordKey(next.x, next.y);
+      const nextDist = current.used + 1;
+      const prevDist = visited.get(nextKey);
+      if (prevDist !== undefined && prevDist <= nextDist) continue;
+      visited.set(nextKey, nextDist);
+      queue.push({ x: next.x, y: next.y, used: nextDist });
+    }
+  }
+
   return { tiles, places: reachablePlaces };
 }
 
+/** Finds the shortest orthogonal street path to any target tile via BFS. */
 export function findMovePath(
   activePawn: BoardPawn,
   steps: number | null,
@@ -196,45 +211,23 @@ export function findMovePath(
 ): BoardCoord[] | null {
   const context = createWalkContext(activePawn, allPawns, places);
   if (!context) return null;
-  const isDoorTarget = [...targets].some((key) => context.lookup.doorToPlace.has(key));
   const fromPlace = activePawn.placeId !== null;
-  const firstStep = (start: WalkStart) => (fromPlace ? [{ x: start.x, y: start.y }] : []);
-
-  if (steps !== null && !isDoorTarget) {
-    const trail: BoardCoord[] = [];
-    const seen = new Set<string>();
-    const search = (x: number, y: number, used: number): boolean => {
-      if (used === steps) return targets.has(coordKey(x, y));
-      for (const next of context.neighbors(x, y)) {
-        const nextKey = coordKey(next.x, next.y);
-        if (seen.has(nextKey)) continue;
-        seen.add(nextKey);
-        trail.push(next);
-        if (search(next.x, next.y, used + 1)) return true;
-        trail.pop();
-        seen.delete(nextKey);
-      }
-      return false;
-    };
-    for (const start of context.starts) {
-      seen.clear();
-      trail.length = 0;
-      seen.add(coordKey(start.x, start.y));
-      if (search(start.x, start.y, start.used)) return [...firstStep(start), ...trail];
-    }
-    return null;
-  }
 
   const previous = new Map<string, string | null>();
-  const queue: BoardCoord[] = [];
+  const distances = new Map<string, number>();
+  const queue: WalkStart[] = [];
   for (const start of context.starts) {
-    previous.set(coordKey(start.x, start.y), null);
+    if (steps !== null && start.used > steps) continue;
+    const key = coordKey(start.x, start.y);
+    previous.set(key, null);
+    distances.set(key, start.used);
     queue.push(start);
   }
+
   while (queue.length > 0) {
     const current = queue.shift()!;
     const key = coordKey(current.x, current.y);
-    if (targets.has(key) && (fromPlace || previous.get(key) !== null)) {
+    if (targets.has(key) && (fromPlace || current.used > 0)) {
       const path: BoardCoord[] = [];
       for (let step: string | null = key; step !== null; step = previous.get(step) ?? null) {
         const [x, y] = step.split(",").map(Number);
@@ -242,11 +235,15 @@ export function findMovePath(
       }
       return fromPlace ? path : path.slice(1);
     }
+
+    if (steps !== null && current.used >= steps) continue;
+
     for (const next of context.neighbors(current.x, current.y)) {
       const nextKey = coordKey(next.x, next.y);
-      if (previous.has(nextKey)) continue;
+      if (distances.has(nextKey)) continue;
       previous.set(nextKey, key);
-      queue.push(next);
+      distances.set(nextKey, current.used + 1);
+      queue.push({ x: next.x, y: next.y, used: current.used + 1 });
     }
   }
   return null;

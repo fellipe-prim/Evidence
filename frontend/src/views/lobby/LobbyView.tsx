@@ -1,8 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import type { User } from "@/models";
+import type { Detective, User } from "@/models";
 import { useLobbyController } from "@/controllers";
+
+/** Resolves a detective's portrait URL, falling back to local `/detectives/<slug>.jpg` assets. */
+function resolveDetectiveAvatar(
+  detective: Pick<Detective, "slug" | "avatarUrl">
+): string | null {
+  if (detective.avatarUrl) return detective.avatarUrl;
+  return detective.slug ? `/detectives/${detective.slug}.jpg` : null;
+}
 
 interface LobbyViewProps {
   roomCode: string;
@@ -102,6 +110,7 @@ export function LobbyView({ roomCode, currentUser }: LobbyViewProps) {
                 const owner = ownerByDetectiveId.get(skin.id);
                 const isMine = localPlayer?.detectiveId === skin.id;
                 const isTakenByOther = Boolean(owner && !isMine);
+                const avatarUrl = resolveDetectiveAvatar(skin);
 
                 return (
                   <button
@@ -122,14 +131,14 @@ export function LobbyView({ roomCode, currentUser }: LobbyViewProps) {
                         className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 bg-zinc-900 shadow-md"
                         style={{
                           borderColor: skin.color,
-                          backgroundImage: skin.avatarUrl
-                            ? `url('${skin.avatarUrl}')`
+                          backgroundImage: avatarUrl
+                            ? `url('${avatarUrl}')`
                             : undefined,
                           backgroundSize: "cover",
                           backgroundPosition: "center",
                         }}
                       >
-                        {!skin.avatarUrl && (
+                        {!avatarUrl && (
                           <span
                             className="h-5 w-5 rounded-full border-2 border-white/80 shadow"
                             style={{ backgroundColor: skin.color }}
@@ -182,6 +191,9 @@ export function LobbyView({ roomCode, currentUser }: LobbyViewProps) {
                 {players.map((player) => {
                   const isRoomHost = player.userId === room.hostUserId;
                   const isYou = player.userId === currentUser.id;
+                  const playerAvatarUrl = resolveDetectiveAvatar(
+                    player.detective
+                  );
                   return (
                     <div
                       key={player.id}
@@ -192,14 +204,14 @@ export function LobbyView({ roomCode, currentUser }: LobbyViewProps) {
                           className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border-2 bg-zinc-900"
                           style={{
                             borderColor: player.detective.color,
-                            backgroundImage: player.detective.avatarUrl
-                              ? `url('${player.detective.avatarUrl}')`
+                            backgroundImage: playerAvatarUrl
+                              ? `url('${playerAvatarUrl}')`
                               : undefined,
                             backgroundSize: "cover",
                             backgroundPosition: "center",
                           }}
                         >
-                          {!player.detective.avatarUrl && (
+                          {!playerAvatarUrl && (
                             <span
                               className="h-3.5 w-3.5 rounded-full border border-white/60"
                               style={{ backgroundColor: player.detective.color }}

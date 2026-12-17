@@ -110,34 +110,43 @@ export function computeReachableMoves(
     return { tiles, places: reachablePlaces };
   }
 
-  const trail = new Set<string>();
-  const visit = (x: number, y: number, used: number): void => {
-    const key = coordKey(x, y);
-    const doorPlaceId = lookup.doorToPlace.get(key);
-    if (used > 0 && doorPlaceId && doorPlaceId !== activePawn.placeId) {
-      reachablePlaces.add(doorPlaceId);
-      tiles.add(key);
-    }
-    if (used === steps) {
-      if (!doorPlaceId) tiles.add(key);
-      return;
-    }
-    for (const [dx, dy] of DIRECTIONS) {
-      const nx = x + dx;
-      const ny = y + dy;
-      const nextKey = coordKey(nx, ny);
-      if (!isWalkable(nx, ny) || trail.has(nextKey)) continue;
-      trail.add(nextKey);
-      visit(nx, ny, used + 1);
-      trail.delete(nextKey);
-    }
-  };
+  const visited = new Map<string, number>();
+  const queue: WalkStart[] = [];
 
   for (const start of starts) {
+    if (start.used > steps) continue;
     const startKey = coordKey(start.x, start.y);
-    trail.add(startKey);
-    visit(start.x, start.y, start.used);
-    trail.delete(startKey);
+    visited.set(startKey, start.used);
+    queue.push(start);
+  }
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    const key = coordKey(current.x, current.y);
+    const doorPlaceId = lookup.doorToPlace.get(key);
+
+    if (current.used > 0) {
+      if (doorPlaceId && doorPlaceId !== activePawn.placeId) {
+        reachablePlaces.add(doorPlaceId);
+        tiles.add(key);
+      } else if (!doorPlaceId) {
+        tiles.add(key);
+      }
+    }
+
+    if (current.used >= steps) continue;
+
+    for (const [dx, dy] of DIRECTIONS) {
+      const nx = current.x + dx;
+      const ny = current.y + dy;
+      const nextKey = coordKey(nx, ny);
+      if (!isWalkable(nx, ny)) continue;
+      const nextDist = current.used + 1;
+      const prevDist = visited.get(nextKey);
+      if (prevDist !== undefined && prevDist <= nextDist) continue;
+      visited.set(nextKey, nextDist);
+      queue.push({ x: nx, y: ny, used: nextDist });
+    }
   }
   return { tiles, places: reachablePlaces };
 }
