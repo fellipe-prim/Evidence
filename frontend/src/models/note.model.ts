@@ -7,6 +7,13 @@ export enum NoteMark {
   Suspect = "suspect",
 }
 
+export interface SavedNote {
+  cardId: number;
+  mark: NoteMark;
+  customNote: string | null;
+  updatedAt: string;
+}
+
 /** Private player note for a specific card (mirrors `player_notes`). */
 export interface PlayerNote {
   gamePlayerId: number;

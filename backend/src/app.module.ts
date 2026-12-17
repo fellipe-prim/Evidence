@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthenticationModule } from '@nestjs/authentication';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccusationsModule } from './accusations/accusations.module';
@@ -16,6 +17,7 @@ import { UsersModule } from './users/users.module';
   imports: [
     AuthenticationModule.forRoot({}),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
+    ScheduleModule.forRoot(),
     TypeOrmModule.forRoot(dataSourceOptions),
     AuthModule,
     UsersModule,

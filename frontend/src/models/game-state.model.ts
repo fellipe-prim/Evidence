@@ -22,6 +22,9 @@ export interface GameStatePlayer {
   posX: number | null;
   posY: number | null;
   isEliminated: boolean;
+  hasLeft: boolean;
+  isAway: boolean;
+  revealedHand: Card[];
 }
 
 /** Crime envelope, revealed once the match is finished or to an eliminated player. */
@@ -77,4 +80,5 @@ export interface GameState {
   lastSuggestion: GameStateSuggestion | null;
   accusations: GameStateAccusation[];
   solution: GameStateSolution | null;
+  lastEventId: number;
 }

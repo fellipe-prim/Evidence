@@ -6,6 +6,8 @@ import { BOARD_GRID_SIZE, ResponseResult, type Card, type DoorDirection } from "
 import { coordKey, useCountdown, useGameController, type BoardPawn } from "@/controllers";
 import { GameLogView } from "@/views/game/GameLogView";
 import { GameOverModal } from "@/views/game/GameOverModal";
+import { HistoryModal } from "@/views/game/HistoryModal";
+import { LeaveGameModal } from "@/views/game/LeaveGameModal";
 import { HypothesisModal, type HypothesisSelection } from "@/views/game/HypothesisModal";
 import { RefutationModal } from "@/views/game/RefutationModal";
 import { SuggestionPanel } from "@/views/game/SuggestionPanel";
@@ -75,6 +77,7 @@ export function BoardView({ roomCode }: BoardViewProps) {
     suggestion,
     myPlaceCard,
     logs,
+    history,
     reachableTiles,
     enterablePlaces,
     statusMessage,
@@ -84,6 +87,8 @@ export function BoardView({ roomCode }: BoardViewProps) {
     canEndTurn,
     canSuggest,
     canAccuse,
+    canAbandon,
+    isLeaving,
     isRefuting,
     gameOver,
     autoPassKey,
@@ -93,12 +98,15 @@ export function BoardView({ roomCode }: BoardViewProps) {
     endTurn,
     suggest,
     accuse,
+    abandon,
     respond,
   } = useGameController(roomCode);
 
   const [isSuggesting, setIsSuggesting] = useState(false);
   const [isAccusing, setIsAccusing] = useState(false);
   const [isEliminationDismissed, setIsEliminationDismissed] = useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [isLeaveOpen, setIsLeaveOpen] = useState(false);
   const autoPassIn = useCountdown(autoPassKey, AUTO_PASS_SECONDS, isAccusing, endTurn);
 
   const handleAccuse = async (selection: HypothesisSelection) => {
@@ -168,6 +176,15 @@ export function BoardView({ roomCode }: BoardViewProps) {
               >
                 Início
               </Link>
+              {canAbandon && (
+                <button
+                  type="button"
+                  onClick={() => setIsLeaveOpen(true)}
+                  className="cursor-pointer text-xs text-red-300/80 underline underline-offset-4 transition hover:text-red-300"
+                >
+                  Sair da partida
+                </button>
+              )}
             </div>
           </div>
 
@@ -244,7 +261,10 @@ export function BoardView({ roomCode }: BoardViewProps) {
                 const isReachable = reachableTiles.has(key);
                 const pawnHere = pawns.find(
                   (pawn) =>
-                    pawn.placeId === null && pawn.posX === x && pawn.posY === y
+                    !pawn.hasLeft &&
+                    pawn.placeId === null &&
+                    pawn.posX === x &&
+                    pawn.posY === y
                 );
 
                 let tileClasses =
@@ -298,7 +318,7 @@ export function BoardView({ roomCode }: BoardViewProps) {
               {places.map((place) => {
                 const canEnter = enterablePlaces.has(place.id);
                 const pawnsInside = pawns.filter(
-                  (pawn) => pawn.placeId === place.id
+                  (pawn) => !pawn.hasLeft && pawn.placeId === place.id
                 );
                 const texture = PLACE_TEXTURES[place.id];
 
@@ -418,9 +438,24 @@ export function BoardView({ roomCode }: BoardViewProps) {
                         Venceu
                       </span>
                     )}
-                    {pawn.isEliminated && !pawn.isWinner && (
-                      <span className="shrink-0 text-[10px] font-bold uppercase text-red-400">
-                        Eliminado
+                    {pawn.hasLeft ? (
+                      <span className="shrink-0 text-[10px] font-bold uppercase text-zinc-500">
+                        Saiu
+                      </span>
+                    ) : (
+                      pawn.isEliminated &&
+                      !pawn.isWinner && (
+                        <span className="shrink-0 text-[10px] font-bold uppercase text-red-400">
+                          Eliminado
+                        </span>
+                      )
+                    )}
+                    {pawn.isAway && !pawn.isEliminated && (
+                      <span
+                        title="Sem sinal há mais de 1 minuto: o jogo age por ele"
+                        className="shrink-0 text-[10px] font-bold uppercase text-orange-300"
+                      >
+                        Ausente
                       </span>
                     )}
                   </li>
@@ -431,11 +466,12 @@ export function BoardView({ roomCode }: BoardViewProps) {
             <NotebookView
               key={state.me.playerId}
               cards={cards}
+              roomCode={state.code}
               gamePlayerId={state.me.playerId}
               knownCardIds={knownCardIds}
             />
 
-            <GameLogView entries={logs} />
+            <GameLogView entries={logs} onOpenHistory={() => setIsHistoryOpen(true)} />
 
             <section className="space-y-2 rounded-2xl border border-zinc-800 bg-zinc-900/90 p-4 text-xs text-zinc-400">
               <h3 className="text-sm font-bold text-zinc-100">Legenda</h3>
@@ -481,6 +517,18 @@ export function BoardView({ roomCode }: BoardViewProps) {
           winnerName={gameOver.winnerName}
           solutionCards={gameOver.solutionCards}
           onContinueSpectating={() => setIsEliminationDismissed(true)}
+        />
+      )}
+
+      {isHistoryOpen && (
+        <HistoryModal entries={history} onClose={() => setIsHistoryOpen(false)} />
+      )}
+
+      {isLeaveOpen && (
+        <LeaveGameModal
+          isLeaving={isLeaving}
+          onConfirm={abandon}
+          onClose={() => setIsLeaveOpen(false)}
         />
       )}
 

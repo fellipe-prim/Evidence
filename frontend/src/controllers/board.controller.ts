@@ -16,6 +16,8 @@ export interface BoardPawn {
   isCurrentPlayer?: boolean;
   isMe?: boolean;
   isEliminated?: boolean;
+  isAway?: boolean;
+  hasLeft?: boolean;
   isWinner?: boolean;
   isResponding?: boolean;
 }

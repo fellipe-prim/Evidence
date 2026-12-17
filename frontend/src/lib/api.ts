@@ -1,4 +1,14 @@
-import type { Card, Detective, GameState, LobbyRoomState, User } from "@/models";
+import type {
+  Card,
+  Detective,
+  GameEvent,
+  GameState,
+  LobbyRoomState,
+  MyGame,
+  NoteMark,
+  SavedNote,
+  User,
+} from "@/models";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
 
@@ -17,7 +27,7 @@ export function getErrorMessage(error: unknown): string {
     : "Ocorreu um erro inesperado. Tente novamente.";
 }
 
-type Method = "GET" | "POST" | "PATCH";
+type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 async function request<T>(path: string, body?: unknown, method?: Method): Promise<T> {
   let response: Response;
@@ -77,6 +87,7 @@ export const gamesApi = {
     request<LobbyRoomState>(`${roomPath(code)}/me`, { detectiveId }, "PATCH"),
   start: (code: string) => request<LobbyRoomState>(`${roomPath(code)}/start`, {}),
   leave: (code: string) => request<void>(`${roomPath(code)}/leave`, {}),
+  mine: () => request<MyGame[]>("/games/mine"),
 };
 
 export const gamePlayApi = {
@@ -91,10 +102,20 @@ export const gamePlayApi = {
     request<GameState>(`${roomPath(code)}/suggestions`, { suspectCardId, weaponCardId }),
   respond: (code: string, cardId: number) =>
     request<GameState>(`${roomPath(code)}/suggestions/respond`, { cardId }),
+  events: (code: string, after = 0) =>
+    request<GameEvent[]>(`${roomPath(code)}/events?after=${after}`),
+  abandon: (code: string) => request<GameState>(`${roomPath(code)}/abandon`, {}),
   accuse: (code: string, suspectCardId: number, weaponCardId: number, placeCardId: number) =>
     request<GameState>(`${roomPath(code)}/accusations`, {
       suspectCardId,
       weaponCardId,
       placeCardId,
     }),
+};
+
+export const notesApi = {
+  list: (code: string) => request<SavedNote[]>(`${roomPath(code)}/notes`),
+  save: (code: string, cardId: number, note: { mark: NoteMark; customNote: string | null }) =>
+    request<SavedNote>(`${roomPath(code)}/notes/${cardId}`, note, "PUT"),
+  clear: (code: string) => request<void>(`${roomPath(code)}/notes`, undefined, "DELETE"),
 };

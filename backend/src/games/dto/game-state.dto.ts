@@ -7,6 +7,7 @@ import type { GamePlayer } from '../entities/game-player.entity';
 import type { GameSolution } from '../entities/game-solution.entity';
 import type { GameStatus } from '../enums/game-status.enum';
 import { TurnPhase } from '../enums/turn-phase.enum';
+import { isAway } from '../presence.rules';
 
 export interface GameStateDetective {
   id: number;
@@ -25,6 +26,9 @@ export interface GameStatePlayer {
   posX: number | null;
   posY: number | null;
   isEliminated: boolean;
+  hasLeft: boolean;
+  isAway: boolean;
+  revealedHand: Card[];
 }
 
 export interface GameStateSolution {
@@ -66,6 +70,9 @@ export interface GameStateExtras {
   solution: GameSolution | null;
   lastSuggestion: Suggestion | null;
   accusations: Accusation[];
+  revealedHands: ReadonlyMap<number, Card[]>;
+  lastEventId: number;
+  now: Date;
 }
 
 export interface GameState {
@@ -81,13 +88,23 @@ export interface GameState {
   lastSuggestion: GameStateSuggestion | null;
   accusations: GameStateAccusation[];
   solution: GameStateSolution | null;
+  lastEventId: number;
 }
 
 export function toGameState(
   game: Game,
   players: readonly GamePlayer[],
   me: GamePlayer,
-  { hand, seenCards, solution, lastSuggestion, accusations }: GameStateExtras,
+  {
+    hand,
+    seenCards,
+    solution,
+    lastSuggestion,
+    accusations,
+    revealedHands,
+    lastEventId,
+    now,
+  }: GameStateExtras,
 ): GameState {
   return {
     code: game.code,
@@ -99,7 +116,9 @@ export function toGameState(
     winnerPlayerId: game.winnerPlayerId,
     players: [...players]
       .sort((a, b) => a.turnOrder - b.turnOrder)
-      .map(toGameStatePlayer),
+      .map((player) =>
+        toGameStatePlayer(player, revealedHands.get(player.id) ?? [], now),
+      ),
     me: { playerId: me.id, hand, seenCards },
     lastSuggestion: lastSuggestion
       ? toGameStateSuggestion(lastSuggestion, game, me.id)
@@ -112,6 +131,7 @@ export function toGameState(
           place: solution.placeCard,
         }
       : null,
+    lastEventId,
   };
 }
 
@@ -158,7 +178,11 @@ function toGameStateAccusation(accusation: Accusation): GameStateAccusation {
   };
 }
 
-function toGameStatePlayer(player: GamePlayer): GameStatePlayer {
+function toGameStatePlayer(
+  player: GamePlayer,
+  revealedHand: Card[],
+  now: Date,
+): GameStatePlayer {
   const { id, slug, name, color } = player.detective;
   return {
     id: player.id,
@@ -170,5 +194,8 @@ function toGameStatePlayer(player: GamePlayer): GameStatePlayer {
     posX: player.posX,
     posY: player.posY,
     isEliminated: player.isEliminated,
+    hasLeft: player.leftAt !== null,
+    isAway: isAway(player, now),
+    revealedHand,
   };
 }

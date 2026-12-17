@@ -17,6 +17,7 @@ import {
   type ChangeDetectiveInput,
   type JoinRoomInput,
 } from './dto/games.schemas';
+import type { MyGame } from './dto/my-game.dto';
 import type { Room } from './dto/room.dto';
 import { GamesService } from './games.service';
 
@@ -30,6 +31,11 @@ export class GamesController {
     @Body({ schema: joinRoomSchema }) body: JoinRoomInput,
   ): Promise<Room> {
     return this.gamesService.createRoom(user.id, body.detectiveId);
+  }
+
+  @Get('mine')
+  findMine(@CurrentUser() user: User): Promise<MyGame[]> {
+    return this.gamesService.findMine(user.id);
   }
 
   @Get(':code')

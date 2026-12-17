@@ -8,3 +8,8 @@ export * from "./game/GameOverModal";
 export * from "./lobby/LobbyView";
 export * from "./home/HomeView";
 export * from "./game/SuggestionPanel";
+export * from "./game/HistoryList";
+export * from "./game/HistoryModal";
+export * from "./game/LeaveGameModal";
+export * from "./history/MatchHistoryView";
+export * from "./home/MyGamesSection";

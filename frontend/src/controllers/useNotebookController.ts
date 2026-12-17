@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { notesApi } from "@/lib/api";
 import {
   CardType,
   NoteMark,
   type Card,
   type PlayerNote,
+  type SavedNote,
 } from "@/models";
 
 const MARK_ORDER: readonly NoteMark[] = [
@@ -15,6 +17,8 @@ const MARK_ORDER: readonly NoteMark[] = [
 ];
 
 const MAX_NOTE_LENGTH = 100;
+const NOTE_SAVE_DELAY_MS = 600;
+const SAVE_ERROR = "Não foi possível salvar suas anotações.";
 
 /** Known cards (own hand and cards shown by others) start marked as discarded. */
 function buildInitialNotes(
@@ -37,6 +41,25 @@ function buildInitialNotes(
   return map;
 }
 
+function mergeSavedNotes(
+  current: Record<number, PlayerNote>,
+  saved: readonly SavedNote[]
+): Record<number, PlayerNote> {
+  const next = { ...current };
+  for (const note of saved) {
+    const base = next[note.cardId];
+    if (!base) continue;
+    const keepsKnownMark = note.mark === NoteMark.Unknown && base.mark === NoteMark.HasCard;
+    next[note.cardId] = {
+      ...base,
+      mark: keepsKnownMark ? NoteMark.HasCard : note.mark,
+      customNote: note.customNote,
+      updatedAt: note.updatedAt,
+    };
+  }
+  return next;
+}
+
 /**
  * React controller managing private deduction notes (`player_notes`).
  * Designed to work dynamically with any card list returned by the backend.
@@ -44,7 +67,8 @@ function buildInitialNotes(
 export function useNotebookController(
   cards: Card[],
   gamePlayerId: number,
-  knownCardIds: ReadonlySet<number>
+  knownCardIds: ReadonlySet<number>,
+  roomCode: string
 ) {
   const [activeCategory, setActiveCategory] = useState<CardType>(
     CardType.Suspect
@@ -53,6 +77,47 @@ export function useNotebookController(
     () => buildInitialNotes(cards, gamePlayerId, knownCardIds)
   );
   const [editingCardId, setEditingCardId] = useState<number | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const pendingSaves = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+
+  useEffect(() => {
+    let cancelled = false;
+    notesApi.list(roomCode).then(
+      (saved) => {
+        if (!cancelled) setNotesByCardId((current) => mergeSavedNotes(current, saved));
+      },
+      () => undefined
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [roomCode]);
+
+  useEffect(() => {
+    const timers = pendingSaves.current;
+    return () => timers.forEach(clearTimeout);
+  }, []);
+
+  const persist = (note: PlayerNote, delayMs = 0) => {
+    clearTimeout(pendingSaves.current.get(note.cardId));
+    pendingSaves.current.set(
+      note.cardId,
+      setTimeout(() => {
+        pendingSaves.current.delete(note.cardId);
+        notesApi
+          .save(roomCode, note.cardId, { mark: note.mark, customNote: note.customNote })
+          .then(() => setSaveError(null), () => setSaveError(SAVE_ERROR));
+      }, delayMs)
+    );
+  };
+
+  const updateNote = (cardId: number, changes: Partial<PlayerNote>, delayMs = 0) => {
+    const current = notesByCardId[cardId];
+    if (!current) return;
+    const next = { ...current, ...changes, updatedAt: new Date().toISOString() };
+    setNotesByCardId((prev) => ({ ...prev, [cardId]: next }));
+    persist(next, delayMs);
+  };
 
   const [appliedKnownIds, setAppliedKnownIds] = useState(knownCardIds);
   if (knownCardIds !== appliedKnownIds) {
@@ -83,41 +148,23 @@ export function useNotebookController(
   );
 
   const cycleMark = (cardId: number) => {
-    setNotesByCardId((prev) => {
-      const current = prev[cardId];
-      if (!current) return prev;
-      const nextIndex =
-        (MARK_ORDER.indexOf(current.mark) + 1) % MARK_ORDER.length;
-      return {
-        ...prev,
-        [cardId]: {
-          ...current,
-          mark: MARK_ORDER[nextIndex],
-          updatedAt: new Date().toISOString(),
-        },
-      };
-    });
+    const current = notesByCardId[cardId];
+    if (!current) return;
+    const nextIndex = (MARK_ORDER.indexOf(current.mark) + 1) % MARK_ORDER.length;
+    updateNote(cardId, { mark: MARK_ORDER[nextIndex] });
   };
 
   const setCustomNote = (cardId: number, value: string) => {
     const trimmed = value.slice(0, MAX_NOTE_LENGTH);
-    setNotesByCardId((prev) => {
-      const current = prev[cardId];
-      if (!current) return prev;
-      return {
-        ...prev,
-        [cardId]: {
-          ...current,
-          customNote: trimmed.length > 0 ? trimmed : null,
-          updatedAt: new Date().toISOString(),
-        },
-      };
-    });
+    updateNote(cardId, { customNote: trimmed.length > 0 ? trimmed : null }, NOTE_SAVE_DELAY_MS);
   };
 
   const resetNotes = () => {
+    pendingSaves.current.forEach(clearTimeout);
+    pendingSaves.current.clear();
     setNotesByCardId(buildInitialNotes(cards, gamePlayerId, knownCardIds));
     setEditingCardId(null);
+    notesApi.clear(roomCode).then(() => setSaveError(null), () => setSaveError(SAVE_ERROR));
   };
 
   return {
@@ -130,6 +177,7 @@ export function useNotebookController(
     cycleMark,
     setCustomNote,
     resetNotes,
+    saveError,
     maxNoteLength: MAX_NOTE_LENGTH,
   };
 }

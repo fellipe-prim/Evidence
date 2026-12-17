@@ -6,17 +6,20 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { randomInt } from 'node:crypto';
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import { Card } from '../cards/entities/card.entity';
 import { uniqueViolation } from '../common/utils/unique-violation';
 import { DetectivesService } from '../detectives/detectives.service';
+import { compareMyGames, toMyGame, type MyGame } from './dto/my-game.dto';
 import { toRoom, type Room } from './dto/room.dto';
 import { Game } from './entities/game.entity';
 import { GamePlayer } from './entities/game-player.entity';
 import { GameSolution } from './entities/game-solution.entity';
 import { PlayerHand } from './entities/player-hand.entity';
+import { GameEventType } from './enums/game-event-type.enum';
 import { GameStatus } from './enums/game-status.enum';
 import { TurnPhase } from './enums/turn-phase.enum';
+import { recordEvent } from './events/game-events';
 import { assertWaiting, findPlayer } from './game-assertions';
 import {
   GameLockService,
@@ -33,6 +36,13 @@ import {
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 6;
 const CODE_ATTEMPTS = 5;
+
+const MY_GAMES_LIMIT = 20;
+const LISTED_STATUSES = [
+  GameStatus.Waiting,
+  GameStatus.InProgress,
+  GameStatus.Finished,
+];
 
 const UNIQUE_MESSAGES: Record<string, string> = {
   uq_player_user: 'Você já está nesta sala',
@@ -74,6 +84,17 @@ export class GamesService {
     throw new ConflictException(
       'Não foi possível gerar um código de sala. Tente de novo.',
     );
+  }
+
+  async findMine(userId: number): Promise<MyGame[]> {
+    const memberships = await this.dataSource.getRepository(GamePlayer).find({
+      where: { userId, game: { status: In(LISTED_STATUSES) } },
+      relations: { detective: true, game: { players: { user: true } } },
+    });
+    return memberships
+      .map(toMyGame)
+      .sort(compareMyGames)
+      .slice(0, MY_GAMES_LIMIT);
   }
 
   async findRoom(code: string): Promise<Room> {
@@ -200,6 +221,7 @@ export class GamesService {
             posX: player.detective.startPosX,
             posY: player.detective.startPosY,
             isEliminated: false,
+            lastSeenAt: new Date(),
           },
         );
       }
@@ -225,6 +247,14 @@ export class GamesService {
           turnPhase: TurnPhase.Rolling,
           diceValue: null,
         },
+      );
+      const started = { id: game.id, currentTurnNumber: 1 };
+      await recordEvent(manager, started, GameEventType.GameStarted, null);
+      await recordEvent(
+        manager,
+        started,
+        GameEventType.TurnStarted,
+        order[0].id,
       );
     });
     return this.findRoom(code);
