@@ -25,8 +25,12 @@ function toBoardPawn(player: GameStatePlayer, state: GameState): BoardPawn {
     posX: player.posX,
     posY: player.posY,
     placeId: player.place,
-    isCurrentPlayer: player.id === state.currentPlayerId,
+    isCurrentPlayer:
+      state.status === GameStatus.InProgress && player.id === state.currentPlayerId,
     isMe: player.id === state.me.playerId,
+    isResponding: player.id === state.lastSuggestion?.pendingPlayerId,
+    isEliminated: player.isEliminated,
+    isWinner: player.id === state.winnerPlayerId,
   };
 }
 

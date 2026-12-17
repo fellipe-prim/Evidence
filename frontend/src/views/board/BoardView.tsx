@@ -1,13 +1,20 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { BOARD_GRID_SIZE, type DoorDirection } from "@/models";
-import { coordKey, useGameController } from "@/controllers";
+import { BOARD_GRID_SIZE, ResponseResult, type Card, type DoorDirection } from "@/models";
+import { coordKey, useCountdown, useGameController, type BoardPawn } from "@/controllers";
 import { GameLogView } from "@/views/game/GameLogView";
+import { GameOverModal } from "@/views/game/GameOverModal";
+import { HypothesisModal, type HypothesisSelection } from "@/views/game/HypothesisModal";
+import { RefutationModal } from "@/views/game/RefutationModal";
+import { SuggestionPanel } from "@/views/game/SuggestionPanel";
 import { HandView } from "@/views/hand/HandView";
 import { NotebookView } from "@/views/notebook/NotebookView";
 
 /** U+FE0E forces text presentation: without it ◀ ▶ render as emoji on Windows. */
+const AUTO_PASS_SECONDS = 8;
+
 const DOOR_ARROWS: Record<DoorDirection, string> = {
   up: "▲\uFE0E",
   down: "▼\uFE0E",
@@ -39,6 +46,14 @@ const ALL_GRID_COORDS = Array.from(
   })
 );
 
+function pawnHighlight(pawn: BoardPawn): string {
+  const faded = pawn.isEliminated ? "opacity-40 grayscale" : "";
+  if (pawn.isResponding) return `animate-pulse ring-2 ring-sky-400 ${faded}`;
+  if (pawn.isCurrentPlayer) return "ring-2 ring-yellow-400";
+  if (pawn.isWinner) return "ring-2 ring-emerald-400";
+  return faded;
+}
+
 interface BoardViewProps {
   /** Match room code (also displayed in the top bar). */
   roomCode: string;
@@ -56,7 +71,9 @@ export function BoardView({ roomCode }: BoardViewProps) {
     pawns,
     cards,
     hand,
-    ownedCardIds,
+    knownCardIds,
+    suggestion,
+    myPlaceCard,
     logs,
     reachableTiles,
     enterablePlaces,
@@ -65,11 +82,47 @@ export function BoardView({ roomCode }: BoardViewProps) {
     actionError,
     canRoll,
     canEndTurn,
+    canSuggest,
+    canAccuse,
+    isRefuting,
+    gameOver,
+    autoPassKey,
     rollDice,
     moveToTile,
     enterPlace,
     endTurn,
+    suggest,
+    accuse,
+    respond,
   } = useGameController(roomCode);
+
+  const [isSuggesting, setIsSuggesting] = useState(false);
+  const [isAccusing, setIsAccusing] = useState(false);
+  const [isEliminationDismissed, setIsEliminationDismissed] = useState(false);
+  const autoPassIn = useCountdown(autoPassKey, AUTO_PASS_SECONDS, isAccusing, endTurn);
+
+  const handleAccuse = async (selection: HypothesisSelection) => {
+    const ok = await accuse(
+      selection.suspectCardId,
+      selection.weaponCardId,
+      selection.placeCardId
+    );
+    if (ok) setIsAccusing(false);
+  };
+
+  const showGameOver =
+    gameOver !== null &&
+    !isRefuting &&
+    !(gameOver.outcome === "eliminated" && isEliminationDismissed);
+
+  const handleSuggest = async (selection: HypothesisSelection) => {
+    const ok = await suggest(selection.suspectCardId, selection.weaponCardId);
+    if (ok) setIsSuggesting(false);
+  };
+
+  const handleRefutation = (result: ResponseResult, shownCard?: Card) => {
+    if (result === ResponseResult.Showed && shownCard) respond(shownCard.id);
+  };
 
   if (!state) {
     return (
@@ -133,21 +186,27 @@ export function BoardView({ roomCode }: BoardViewProps) {
               onClick={endTurn}
               className="cursor-pointer rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-zinc-500 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Passar a Vez
+              {autoPassIn === null ? "Passar a Vez" : `Passar a Vez (${autoPassIn}s)`}
             </button>
             <button
               type="button"
-              disabled
-              title="Disponível em breve"
-              className="cursor-not-allowed rounded-xl border border-amber-400/50 bg-amber-400/15 px-3.5 py-2 text-xs font-semibold text-amber-200 opacity-40"
+              disabled={!canSuggest}
+              onClick={() => setIsSuggesting(true)}
+              title={
+                myPlaceCard
+                  ? `Dar palpite em ${myPlaceCard.name}`
+                  : "Entre em um local para dar palpite"
+              }
+              className="cursor-pointer rounded-xl border border-amber-400/50 bg-amber-400/15 px-3.5 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/25 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Fazer Palpite
             </button>
             <button
               type="button"
-              disabled
-              title="Disponível em breve"
-              className="cursor-not-allowed rounded-xl border border-red-500/50 bg-red-600/20 px-3.5 py-2 text-xs font-semibold text-red-200 opacity-40"
+              disabled={!canAccuse}
+              onClick={() => setIsAccusing(true)}
+              title="Acusação final: se errar, você é eliminado"
+              className="cursor-pointer rounded-xl border border-red-500/50 bg-red-600/20 px-3.5 py-2 text-xs font-semibold text-red-200 transition hover:bg-red-600/35 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Acusar
             </button>
@@ -217,11 +276,7 @@ export function BoardView({ roomCode }: BoardViewProps) {
                     {pawnHere ? (
                       <span
                         title={pawnHere.name}
-                        className={`z-10 h-[74%] w-[74%] rounded-full border-2 border-white shadow-md ${
-                          pawnHere.isCurrentPlayer
-                            ? "ring-2 ring-yellow-400"
-                            : ""
-                        }`}
+                        className={`z-10 h-[74%] w-[74%] rounded-full border-2 border-white shadow-md ${pawnHighlight(pawnHere)}`}
                         style={{ backgroundColor: pawnHere.color }}
                       />
                     ) : isDoor ? (
@@ -270,7 +325,7 @@ export function BoardView({ roomCode }: BoardViewProps) {
                           <span
                             key={pawn.playerId}
                             title={pawn.name}
-                            className="h-4 w-4 rounded-full border-2 border-white shadow-md"
+                            className={`h-4 w-4 rounded-full border-2 border-white shadow-md ${pawnHighlight(pawn)}`}
                             style={{ backgroundColor: pawn.color }}
                           />
                         ))}
@@ -290,6 +345,15 @@ export function BoardView({ roomCode }: BoardViewProps) {
                 );
               })}
             </div>
+
+            {suggestion && (
+              <SuggestionPanel
+                key={suggestion.id}
+                suggestion={suggestion}
+                players={state.players}
+                myPlayerId={state.me.playerId}
+              />
+            )}
 
             <HandView cards={hand} />
           </div>
@@ -325,7 +389,11 @@ export function BoardView({ roomCode }: BoardViewProps) {
                         className="h-3 w-3 shrink-0 rounded-full border border-white/60"
                         style={{ backgroundColor: pawn.color }}
                       />
-                      <span className="truncate font-semibold text-zinc-100">
+                      <span
+                        className={`truncate font-semibold ${
+                          pawn.isEliminated ? "text-zinc-500 line-through" : "text-zinc-100"
+                        }`}
+                      >
                         {pawn.name}
                         {pawn.isMe && (
                           <span className="ml-1 font-normal text-zinc-400">
@@ -339,6 +407,16 @@ export function BoardView({ roomCode }: BoardViewProps) {
                         Vez
                       </span>
                     )}
+                    {pawn.isWinner && (
+                      <span className="shrink-0 text-[10px] font-bold uppercase text-emerald-300">
+                        Venceu
+                      </span>
+                    )}
+                    {pawn.isEliminated && !pawn.isWinner && (
+                      <span className="shrink-0 text-[10px] font-bold uppercase text-red-400">
+                        Eliminado
+                      </span>
+                    )}
                   </li>
                 ))}
               </ol>
@@ -348,7 +426,7 @@ export function BoardView({ roomCode }: BoardViewProps) {
               key={state.me.playerId}
               cards={cards}
               gamePlayerId={state.me.playerId}
-              ownedCardIds={ownedCardIds}
+              knownCardIds={knownCardIds}
             />
 
             <GameLogView entries={logs} />
@@ -371,6 +449,45 @@ export function BoardView({ roomCode }: BoardViewProps) {
           </aside>
         </div>
       </div>
+
+      {isSuggesting && (
+        <HypothesisModal
+          mode="suggestion"
+          cards={cards}
+          lockedPlaceCard={myPlaceCard}
+          onClose={() => setIsSuggesting(false)}
+          onSubmit={handleSuggest}
+        />
+      )}
+
+      {isAccusing && (
+        <HypothesisModal
+          mode="accusation"
+          cards={cards}
+          onClose={() => setIsAccusing(false)}
+          onSubmit={handleAccuse}
+        />
+      )}
+
+      {showGameOver && gameOver && (
+        <GameOverModal
+          outcome={gameOver.outcome}
+          winnerName={gameOver.winnerName}
+          solutionCards={gameOver.solutionCards}
+          onContinueSpectating={() => setIsEliminationDismissed(true)}
+        />
+      )}
+
+      {isRefuting && suggestion && (
+        <RefutationModal
+          authorName={
+            state.players.find((player) => player.id === suggestion.playerId)?.username ?? "?"
+          }
+          suggestedCards={[suggestion.suspect, suggestion.weapon, suggestion.place]}
+          playerHand={hand}
+          onRespond={handleRefutation}
+        />
+      )}
     </div>
   );
 }

@@ -4,7 +4,16 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { cardsApi, gamePlayApi } from "@/lib/api";
 import { useSyncedResource } from "@/lib/useSyncedResource";
-import { GameStatus, TurnPhase, type Card, type GameState } from "@/models";
+import {
+  CardType,
+  GameStatus,
+  ResponseResult,
+  TurnPhase,
+  type Card,
+  type GameState,
+  type GameStateSuggestion,
+} from "@/models";
+import type { GameOverOutcome } from "@/views/game/GameOverModal";
 import type { GameLogEntry } from "@/views/game/GameLogView";
 import { coordKey } from "./board.controller";
 import { describeStateChange, placeName, playerName } from "./game-log.controller";
@@ -17,29 +26,76 @@ const PHASES_THAT_CAN_END: readonly TurnPhase[] = [
   TurnPhase.InPlace,
   TurnPhase.Ending,
 ];
+const PHASES_THAT_CAN_SUGGEST: readonly TurnPhase[] = [
+  TurnPhase.Moving,
+  TurnPhase.InPlace,
+];
+
+export interface GameOverInfo {
+  outcome: GameOverOutcome;
+  winnerName?: string;
+  solutionCards: Card[];
+}
+
+interface StatusContext {
+  isMyTurn: boolean;
+  isEliminated: boolean;
+  hasMoves: boolean;
+  myPlace: string | null;
+  suggestion: GameStateSuggestion | null;
+}
 
 function describeStatus(
   state: GameState,
-  isMyTurn: boolean,
-  hasMoves: boolean,
-  myPlace: string | null
+  { isMyTurn, isEliminated, hasMoves, myPlace, suggestion }: StatusContext
 ): string {
-  if (state.status === GameStatus.Finished) return "A partida terminou.";
+  if (state.status === GameStatus.Finished) {
+    return state.winnerPlayerId === state.me.playerId
+      ? "Você solucionou o caso! Fim de jogo."
+      : `${playerName(state, state.winnerPlayerId)} venceu a partida.`;
+  }
+
+  if (state.turnPhase === TurnPhase.WaitingRefutation && suggestion) {
+    const author = playerName(state, suggestion.playerId);
+    if (suggestion.pendingPlayerId === state.me.playerId) {
+      return `Escolha uma carta para mostrar em segredo a ${author}.`;
+    }
+    const responder = playerName(state, suggestion.pendingPlayerId);
+    return isMyTurn
+      ? `Aguardando ${responder} refutar o seu palpite.`
+      : `Aguardando ${responder} refutar o palpite de ${author}.`;
+  }
+
+  if (isEliminated) {
+    return `Você foi eliminado, mas continua refutando palpites. Vez de ${playerName(state, state.currentPlayerId)}.`;
+  }
+
   if (!isMyTurn) {
     return `Vez de ${playerName(state, state.currentPlayerId)}. Aguarde a sua vez.`;
   }
+
+  const placeLabel = myPlace ? placeName(myPlace) : null;
   switch (state.turnPhase) {
     case TurnPhase.Rolling:
       return "Sua vez! Role o dado (1d6).";
-    case TurnPhase.Moving:
+    case TurnPhase.Moving: {
+      const stay = placeLabel ? ` Ou fique em ${placeLabel} e dê um palpite.` : "";
       return hasMoves
-        ? `Você tirou ${state.diceValue}. Escolha uma casa destacada ou entre em um local ao alcance.`
-        : `Você tirou ${state.diceValue}, mas não há movimentos possíveis. Passe a vez.`;
+        ? `Você tirou ${state.diceValue}. Escolha uma casa destacada ou entre em um local ao alcance.${stay}`
+        : `Você tirou ${state.diceValue}, mas não há movimentos possíveis.${stay || " Passe a vez."}`;
+    }
     case TurnPhase.InPlace:
-      return `Você está em ${myPlace ? placeName(myPlace) : "um local"}. Passe a vez quando terminar.`;
+      return `Você está em ${placeLabel ?? "um local"}. Dê um palpite ou passe a vez.`;
     default:
-      return "Movimento concluído. Passe a vez.";
+      if (!suggestion) return "Movimento concluído. Passe a vez.";
+      return wasRefuted(suggestion)
+        ? "Palpite refutado. Se já sabe a solução, acuse agora; senão a vez passa sozinha."
+        : "Ninguém refutou o seu palpite! Acuse agora ou passe a vez.";
   }
+}
+
+function wasRefuted(suggestion: GameStateSuggestion): boolean {
+  return suggestion.responses.some((response) => response.result === ResponseResult.Showed);
 }
 
 export function useGameController(roomCode: string) {
@@ -92,6 +148,9 @@ export function useGameController(roomCode: string) {
   const canRoll = isMyTurn && state?.turnPhase === TurnPhase.Rolling && !isBusy;
   const canEndTurn =
     isMyTurn && !!state && PHASES_THAT_CAN_END.includes(state.turnPhase) && !isBusy;
+  const canAccuse = isMyTurn && state?.turnPhase !== TurnPhase.WaitingRefutation && !isBusy;
+  const isEliminated =
+    state?.players.find((player) => player.id === state.me.playerId)?.isEliminated ?? false;
 
   const rollDice = () => {
     if (canRoll) void run("roll", () => gamePlayApi.rollDice(code));
@@ -112,27 +171,95 @@ export function useGameController(roomCode: string) {
   };
 
   const hand = useMemo(() => state?.me.hand ?? [], [state]);
-  const ownedCardIds = useMemo(() => new Set(hand.map((card) => card.id)), [hand]);
+  const knownCardIds = useMemo(
+    () => new Set([...hand, ...(state?.me.seenCards ?? [])].map((card) => card.id)),
+    [hand, state]
+  );
+
+  const suggestion =
+    state?.lastSuggestion && state.lastSuggestion.turnNumber === state.turnNumber
+      ? state.lastSuggestion
+      : null;
+  const myPlace = board.myPawn?.placeId ?? null;
+  const myPlaceCard =
+    cards.find((card) => card.type === CardType.Place && card.slug === myPlace) ?? null;
+  const isRefuting =
+    state?.turnPhase === TurnPhase.WaitingRefutation &&
+    suggestion?.pendingPlayerId === state.me.playerId;
+  const canSuggest =
+    isMyTurn &&
+    !!state &&
+    !!myPlaceCard &&
+    PHASES_THAT_CAN_SUGGEST.includes(state.turnPhase) &&
+    !isBusy;
+
+  const suggest = (suspectCardId: number, weaponCardId: number) =>
+    canSuggest
+      ? run("suggest", () => gamePlayApi.suggest(code, suspectCardId, weaponCardId))
+      : Promise.resolve(false);
+
+  const accuse = (suspectCardId: number, weaponCardId: number, placeCardId: number) =>
+    canAccuse
+      ? run("accuse", () => gamePlayApi.accuse(code, suspectCardId, weaponCardId, placeCardId))
+      : Promise.resolve(false);
+
+  const respond = (cardId: number) => {
+    if (isRefuting && !isBusy) void run("respond", () => gamePlayApi.respond(code, cardId));
+  };
+
+  const autoPassKey =
+    isMyTurn && state?.turnPhase === TurnPhase.Ending && suggestion && wasRefuted(suggestion)
+      ? suggestion.id
+      : null;
+
   const statusMessage = state
-    ? describeStatus(state, isMyTurn, hasMoves, board.myPawn?.placeId ?? null)
+    ? describeStatus(state, { isMyTurn, isEliminated, hasMoves, myPlace, suggestion })
     : "";
+
+  const solutionCards = state?.solution
+    ? [state.solution.suspect, state.solution.weapon, state.solution.place]
+    : [];
+  let gameOver: GameOverInfo | null = null;
+  if (state?.status === GameStatus.Finished && solutionCards.length > 0) {
+    gameOver = {
+      outcome: "victory",
+      winnerName:
+        state.winnerPlayerId === state.me.playerId
+          ? undefined
+          : playerName(state, state.winnerPlayerId),
+      solutionCards,
+    };
+  } else if (isEliminated && solutionCards.length > 0) {
+    gameOver = { outcome: "eliminated", solutionCards };
+  }
 
   return {
     ...board,
     state,
     cards,
     hand,
-    ownedCardIds,
+    knownCardIds,
+    suggestion,
+    myPlaceCard,
     logs,
     loadError,
     actionError,
     isMyTurn,
     canRoll,
     canEndTurn,
+    canSuggest,
+    canAccuse,
+    isRefuting,
+    isEliminated,
+    gameOver,
+    autoPassKey,
     statusMessage,
     rollDice,
     moveToTile,
     enterPlace,
     endTurn,
+    suggest,
+    accuse,
+    respond,
   };
 }

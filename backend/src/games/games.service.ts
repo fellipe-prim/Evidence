@@ -24,7 +24,7 @@ import {
   type LockedGameWork,
 } from './game-lock.service';
 import {
-  deal, 
+  deal,
   drawSolution,
   MIN_PLAYERS_TO_START,
   shuffle,

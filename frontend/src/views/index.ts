@@ -7,3 +7,4 @@ export * from "./game/GameLogView";
 export * from "./game/GameOverModal";
 export * from "./lobby/LobbyView";
 export * from "./home/HomeView";
+export * from "./game/SuggestionPanel";

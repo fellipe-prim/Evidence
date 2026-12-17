@@ -17,7 +17,7 @@ export class Accusation {
   id: number;
 
   @Column({ name: 'game_id', type: 'int' })
-  game_Id: number;
+  gameId: number;
 
   @ManyToOne(() => Game, { nullable: false, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'game_id' })

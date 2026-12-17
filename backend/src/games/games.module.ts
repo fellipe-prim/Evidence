@@ -18,5 +18,6 @@ import { GamesService } from './games.service';
   ],
   controllers: [GamesController, GamePlayController],
   providers: [GamesService, GamePlayService, GameLockService],
+  exports: [GamePlayService],
 })
 export class GamesModule {}
