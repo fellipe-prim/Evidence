@@ -1,5 +1,6 @@
 import type { Card } from "./card.model";
 import type { GameStatus, TurnPhase } from "./game.model";
+import type { ResponseResult } from "./suggestion.model";
 
 /** Public detective data shown for each player during a match. */
 export interface GameStateDetective {
@@ -23,11 +24,42 @@ export interface GameStatePlayer {
   isEliminated: boolean;
 }
 
-/** Crime envelope, only revealed once the match is finished. */
+/** Crime envelope, revealed once the match is finished or to an eliminated player. */
 export interface GameStateSolution {
   suspect: Card;
   weapon: Card;
   place: Card;
+}
+
+/** One answer to a suggestion; `shownCard` is only sent to the author and the responder. */
+export interface GameStateSuggestionResponse {
+  playerId: number;
+  result: ResponseResult;
+  shownCard: Card | null;
+}
+
+/** Latest suggestion of the match, with the refutation progress. */
+export interface GameStateSuggestion {
+  id: number;
+  turnNumber: number;
+  playerId: number;
+  suspect: Card;
+  weapon: Card;
+  place: Card;
+  responses: GameStateSuggestionResponse[];
+  /** Player who must choose a card to show; null once answered. */
+  pendingPlayerId: number | null;
+}
+
+/** Public record of an accusation; a wrong one eliminates its author. */
+export interface GameStateAccusation {
+  id: number;
+  turnNumber: number;
+  playerId: number;
+  suspect: Card;
+  weapon: Card;
+  place: Card;
+  isCorrect: boolean;
 }
 
 /** Match state returned by `GET /api/games/:code/state` and every turn action. */
@@ -41,6 +73,8 @@ export interface GameState {
   winnerPlayerId: number | null;
   players: GameStatePlayer[];
   /** The requesting player and their private hand. */
-  me: { playerId: number; hand: Card[] };
+  me: { playerId: number; hand: Card[]; seenCards: Card[] };
+  lastSuggestion: GameStateSuggestion | null;
+  accusations: GameStateAccusation[];
   solution: GameStateSolution | null;
 }

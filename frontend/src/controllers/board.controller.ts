@@ -15,6 +15,9 @@ export interface BoardPawn {
   placeId: string | null;
   isCurrentPlayer?: boolean;
   isMe?: boolean;
+  isEliminated?: boolean;
+  isWinner?: boolean;
+  isResponding?: boolean;
 }
 
 /** Reachable targets computed after rolling the die. */

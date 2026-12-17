@@ -7,7 +7,7 @@ import { useNotebookController } from "@/controllers";
 interface NotebookViewProps {
   cards: Card[];
   gamePlayerId: number;
-  ownedCardIds?: ReadonlySet<number>;
+  knownCardIds: ReadonlySet<number>;
 }
 
 const CATEGORY_TABS: { type: CardType; label: string }[] = [
@@ -41,7 +41,7 @@ const MARK_STYLES: Record<
 export function NotebookView({
   cards,
   gamePlayerId,
-  ownedCardIds,
+  knownCardIds,
 }: NotebookViewProps) {
   const {
     activeCategory,
@@ -54,7 +54,7 @@ export function NotebookView({
     setCustomNote,
     resetNotes,
     maxNoteLength,
-  } = useNotebookController(cards, gamePlayerId, ownedCardIds);
+  } = useNotebookController(cards, gamePlayerId, knownCardIds);
 
   const [confirmingReset, setConfirmingReset] = useState(false);
 

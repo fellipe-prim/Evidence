@@ -5,8 +5,12 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
+import { Accusation } from '../accusations/entities/accusation.entity';
 import { Card } from '../cards/entities/card.entity';
 import { CardType } from '../cards/enums/card-type.enum';
+import { SuggestionResponse } from '../suggestions/entities/suggestion-response.entity';
+import { Suggestion } from '../suggestions/entities/suggestion.entity';
+import { ResponseResult } from '../suggestions/enums/response-result.enum';
 import {
   coordKey,
   computeReachableMoves,
@@ -37,7 +41,7 @@ const PLAYER_RELATIONS = {
 } as const;
 const CARD_TYPE_ORDER: readonly CardType[] = Object.values(CardType);
 
-interface TurnContext {
+export interface TurnContext {
   manager: EntityManager;
   game: Game;
   me: GamePlayer;
@@ -61,7 +65,7 @@ export class GamePlayService {
   }
 
   rollDice(code: string, userId: number): Promise<GameState> {
-    return this.playTurn(code, userId, async ({ manager, game }) => {
+    return this.play(code, userId, async ({ manager, game }) => {
       assertPhase(
         game,
         [TurnPhase.Rolling],
@@ -80,7 +84,7 @@ export class GamePlayService {
     x: number,
     y: number,
   ): Promise<GameState> {
-    return this.playTurn(code, userId, async (context) => {
+    return this.play(code, userId, async (context) => {
       const { manager, game, me } = context;
       assertMoving(game);
       if (!reachability(context).tiles.has(coordKey(x, y))) {
@@ -102,7 +106,7 @@ export class GamePlayService {
     userId: number,
     placeSlug: string,
   ): Promise<GameState> {
-    return this.playTurn(code, userId, async (context) => {
+    return this.play(code, userId, async (context) => {
       const { manager, game, me } = context;
       assertMoving(game);
       const place = await manager
@@ -127,36 +131,29 @@ export class GamePlayService {
   }
 
   endTurn(code: string, userId: number): Promise<GameState> {
-    return this.playTurn(
-      code,
-      userId,
-      async ({ manager, game, me, players }) => {
-        assertPhase(
-          game,
-          [TurnPhase.Moving, TurnPhase.InPlace, TurnPhase.Ending],
-          'Role o dado antes de passar a vez',
-        );
-        const next = nextTurnPlayer(players, me.id);
-        await updateGame(manager, game, {
-          currentTurnPlayerId: next.id,
-          currentTurnNumber: game.currentTurnNumber + 1,
-          turnPhase: TurnPhase.Rolling,
-          diceValue: null,
-        });
-      },
-    );
+    return this.play(code, userId, async ({ manager, game, me, players }) => {
+      assertPhase(
+        game,
+        [TurnPhase.Moving, TurnPhase.InPlace, TurnPhase.Ending],
+        game.turnPhase === TurnPhase.WaitingRefutation
+          ? 'Aguarde a refutação do seu palpite'
+          : 'Role o dado antes de passar a vez',
+      );
+      await passTurn(manager, game, players, me.id);
+    });
   }
 
-  private playTurn(
+  play(
     code: string,
     userId: number,
     action: (context: TurnContext) => Promise<void>,
+    { requireTurn = true }: { requireTurn?: boolean } = {},
   ): Promise<GameState> {
     return this.gameLock.run(code, async (manager, game) => {
       assertInProgress(game);
       const players = await findPlayers(manager, game.id);
       const me = findPlayer(players, userId, NOT_IN_GAME);
-      assertMyTurn(game, me);
+      if (requireTurn) assertMyTurn(game, me);
 
       await action({ manager, game, me, players });
 
@@ -182,14 +179,50 @@ export class GamePlayService {
     const cards = hand.map((item) => item.card).sort(compareCards);
 
     const solution =
-      game.status === GameStatus.Finished
+      game.status === GameStatus.Finished || me.isEliminated
         ? await manager.getRepository(GameSolution).findOne({
             where: { gameId: game.id },
             relations: { suspectCard: true, weaponCard: true, placeCard: true },
           })
         : null;
 
-    return toGameState(game, players, me, cards, solution);
+    const lastSuggestion = await manager.getRepository(Suggestion).findOne({
+      where: { gameId: game.id },
+      order: { id: 'DESC' },
+      relations: {
+        suspectCard: true,
+        weaponCard: true,
+        placeCard: true,
+        responses: { shownCard: true },
+      },
+    });
+
+    const shownToMe = await manager.getRepository(SuggestionResponse).find({
+      where: {
+        result: ResponseResult.Showed,
+        suggestion: { gameId: game.id, gamePlayerId: me.id },
+      },
+      relations: { shownCard: true },
+    });
+    const seenCards = uniqueCards(
+      shownToMe.flatMap((response) =>
+        response.shownCard ? [response.shownCard] : [],
+      ),
+    );
+
+    const accusations = await manager.getRepository(Accusation).find({
+      where: { gameId: game.id },
+      order: { id: 'ASC' },
+      relations: { suspectCard: true, weaponCard: true, placeCard: true },
+    });
+
+    return toGameState(game, players, me, {
+      hand: cards,
+      seenCards,
+      solution,
+      lastSuggestion,
+      accusations,
+    });
   }
 }
 
@@ -203,17 +236,54 @@ function findPlayers(
   });
 }
 
-function updateGame(
+export function updateGame(
   manager: EntityManager,
   game: Game,
   changes: Partial<
     Pick<
       Game,
-      'diceValue' | 'turnPhase' | 'currentTurnPlayerId' | 'currentTurnNumber'
+      | 'diceValue'
+      | 'turnPhase'
+      | 'currentTurnPlayerId'
+      | 'currentTurnNumber'
+      | 'pendingResponderPlayerId'
+      | 'status'
+      | 'winnerPlayerId'
+      | 'finishedAt'
     >
   >,
 ) {
   return manager.getRepository(Game).update({ id: game.id }, changes);
+}
+
+export async function passTurn(
+  manager: EntityManager,
+  game: Game,
+  players: readonly GamePlayer[],
+  fromPlayerId: number,
+): Promise<void> {
+  const next = nextTurnPlayer(players, fromPlayerId);
+  await updateGame(manager, game, {
+    currentTurnPlayerId: next.id,
+    currentTurnNumber: game.currentTurnNumber + 1,
+    turnPhase: TurnPhase.Rolling,
+    diceValue: null,
+    pendingResponderPlayerId: null,
+  });
+}
+
+export async function finishGame(
+  manager: EntityManager,
+  game: Game,
+  winnerPlayerId: number,
+): Promise<void> {
+  await updateGame(manager, game, {
+    status: GameStatus.Finished,
+    winnerPlayerId,
+    finishedAt: new Date(),
+    diceValue: null,
+    pendingResponderPlayerId: null,
+  });
 }
 
 function assertMoving(game: Game): void {
@@ -241,6 +311,11 @@ function reachability({ game, me, players }: TurnContext): Reachability {
     game.diceValue ?? 0,
     players.map(toPawn),
   );
+}
+
+function uniqueCards(cards: Card[]): Card[] {
+  const byId = new Map(cards.map((card) => [card.id, card]));
+  return [...byId.values()].sort(compareCards);
 }
 
 function compareCards(a: Card, b: Card): number {

@@ -87,4 +87,14 @@ export const gamePlayApi = {
   enterPlace: (code: string, place: string) =>
     request<GameState>(`${roomPath(code)}/turn/enter`, { place }),
   endTurn: (code: string) => request<GameState>(`${roomPath(code)}/turn/end`, {}),
+  suggest: (code: string, suspectCardId: number, weaponCardId: number) =>
+    request<GameState>(`${roomPath(code)}/suggestions`, { suspectCardId, weaponCardId }),
+  respond: (code: string, cardId: number) =>
+    request<GameState>(`${roomPath(code)}/suggestions/respond`, { cardId }),
+  accuse: (code: string, suspectCardId: number, weaponCardId: number, placeCardId: number) =>
+    request<GameState>(`${roomPath(code)}/accusations`, {
+      suspectCardId,
+      weaponCardId,
+      placeCardId,
+    }),
 };
