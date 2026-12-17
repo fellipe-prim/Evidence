@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, type EntityManager } from 'typeorm';
+import { DataSource, In, MoreThan, type EntityManager } from 'typeorm';
 import { Accusation } from '../accusations/entities/accusation.entity';
 import { Card } from '../cards/entities/card.entity';
 import { CardType } from '../cards/enums/card-type.enum';
@@ -19,12 +19,16 @@ import {
   type Reachability,
 } from './board/board.rules';
 import { toGameState, type GameState } from './dto/game-state.dto';
+import { GameEvent } from './entities/game-event.entity';
 import { Game } from './entities/game.entity';
 import { GamePlayer } from './entities/game-player.entity';
 import { GameSolution } from './entities/game-solution.entity';
 import { PlayerHand } from './entities/player-hand.entity';
+import { GameEventType } from './enums/game-event-type.enum';
 import { GameStatus } from './enums/game-status.enum';
 import { TurnPhase } from './enums/turn-phase.enum';
+import { toGameEventDto, type GameEventDto } from './events/game-event.dto';
+import { recordEvent } from './events/game-events';
 import {
   assertInProgress,
   assertMyTurn,
@@ -32,7 +36,9 @@ import {
   findPlayer,
 } from './game-assertions';
 import { GameLockService, normalizeCode } from './game-lock.service';
-import { nextTurnPlayer, rollDie } from './turn.rules';
+import { passTurn, updateGame } from './game-state.updates';
+import { HEARTBEAT_THROTTLE_MS } from './presence.rules';
+import { rollDie } from './turn.rules';
 
 const NOT_IN_GAME = 'Você não está nesta partida';
 const PLAYER_RELATIONS = {
@@ -59,23 +65,43 @@ export class GamePlayService {
 
   async getState(code: string, userId: number): Promise<GameState> {
     const manager = this.dataSource.manager;
-    const game = await manager
-      .getRepository(Game)
-      .findOneBy({ code: normalizeCode(code) });
-    if (!game) throw new NotFoundException('Sala não encontrada');
+    const game = await findGameByCode(manager, code);
+    await touchPresence(manager, game, userId);
     return this.buildState(manager, game, userId);
   }
 
+  async listEvents(
+    code: string,
+    userId: number,
+    afterId = 0,
+  ): Promise<GameEventDto[]> {
+    const manager = this.dataSource.manager;
+    const game = await findGameByCode(manager, code);
+    const players = await manager
+      .getRepository(GamePlayer)
+      .findBy({ gameId: game.id });
+    const me = findPlayer(players, userId, NOT_IN_GAME);
+    const events = await manager.getRepository(GameEvent).find({
+      where: { gameId: game.id, id: MoreThan(afterId) },
+      order: { id: 'ASC' },
+    });
+    return events.map((event) => toGameEventDto(event, me.id));
+  }
+
   rollDice(code: string, userId: number): Promise<GameState> {
-    return this.play(code, userId, async ({ manager, game }) => {
+    return this.play(code, userId, async ({ manager, game, me }) => {
       assertPhase(
         game,
         [TurnPhase.Rolling],
         'Você já rolou o dado neste turno',
       );
+      const value = rollDie();
       await updateGame(manager, game, {
-        diceValue: rollDie(),
+        diceValue: value,
         turnPhase: TurnPhase.Moving,
+      });
+      await recordEvent(manager, game, GameEventType.DiceRolled, me.id, {
+        value,
       });
     });
   }
@@ -112,6 +138,7 @@ export class GamePlayService {
         diceValue: null,
         turnPhase: TurnPhase.Ending,
       });
+      await recordEvent(manager, game, GameEventType.Moved, me.id, { x, y });
     });
   }
 
@@ -154,7 +181,14 @@ export class GamePlayService {
       assertInProgress(game);
       const players = await findPlayers(manager, game.id);
       const me = findPlayer(players, userId, NOT_IN_GAME);
+      if (me.leftAt !== null) {
+        throw new ConflictException('Você saiu desta partida');
+      }
       if (requireTurn) assertMyTurn(game, me);
+      me.lastSeenAt = new Date();
+      await manager
+        .getRepository(GamePlayer)
+        .update({ id: me.id }, { lastSeenAt: me.lastSeenAt });
 
       await action({ manager, game, me, players });
 
@@ -180,7 +214,8 @@ export class GamePlayService {
     const cards = hand.map((item) => item.card).sort(compareCards);
 
     const solution =
-      game.status === GameStatus.Finished || me.isEliminated
+      game.status === GameStatus.Finished ||
+      (me.isEliminated && me.leftAt === null)
         ? await manager.getRepository(GameSolution).findOne({
             where: { gameId: game.id },
             relations: { suspectCard: true, weaponCard: true, placeCard: true },
@@ -217,17 +252,37 @@ export class GamePlayService {
       relations: { suspectCard: true, weaponCard: true, placeCard: true },
     });
 
+    const lastEvent = await manager.getRepository(GameEvent).findOne({
+      where: { gameId: game.id },
+      order: { id: 'DESC' },
+      select: { id: true },
+    });
+
     return toGameState(game, players, me, {
       hand: cards,
       seenCards,
       solution,
       lastSuggestion,
       accusations,
+      revealedHands: await findRevealedHands(manager, players),
+      lastEventId: lastEvent?.id ?? 0,
+      now: new Date(),
     });
   }
 }
 
-function findPlayers(
+export async function findGameByCode(
+  manager: EntityManager,
+  code: string,
+): Promise<Game> {
+  const game = await manager
+    .getRepository(Game)
+    .findOneBy({ code: normalizeCode(code) });
+  if (!game) throw new NotFoundException('Sala não encontrada');
+  return game;
+}
+
+export function findPlayers(
   manager: EntityManager,
   gameId: number,
 ): Promise<GamePlayer[]> {
@@ -237,54 +292,51 @@ function findPlayers(
   });
 }
 
-export function updateGame(
+async function touchPresence(
   manager: EntityManager,
   game: Game,
-  changes: Partial<
-    Pick<
-      Game,
-      | 'diceValue'
-      | 'turnPhase'
-      | 'currentTurnPlayerId'
-      | 'currentTurnNumber'
-      | 'pendingResponderPlayerId'
-      | 'status'
-      | 'winnerPlayerId'
-      | 'finishedAt'
-    >
-  >,
-) {
-  return manager.getRepository(Game).update({ id: game.id }, changes);
+  userId: number,
+): Promise<void> {
+  if (game.status !== GameStatus.InProgress) return;
+  await manager
+    .createQueryBuilder()
+    .update(GamePlayer)
+    .set({ lastSeenAt: () => 'now()' })
+    .where('game_id = :gameId AND user_id = :userId AND left_at IS NULL', {
+      gameId: game.id,
+      userId,
+    })
+    .andWhere(
+      `(last_seen_at IS NULL OR last_seen_at < now() - make_interval(secs => :throttle))`,
+      { throttle: HEARTBEAT_THROTTLE_MS / 1000 },
+    )
+    .execute();
 }
 
-export async function passTurn(
+async function findRevealedHands(
   manager: EntityManager,
-  game: Game,
   players: readonly GamePlayer[],
-  fromPlayerId: number,
-): Promise<void> {
-  const next = nextTurnPlayer(players, fromPlayerId);
-  await updateGame(manager, game, {
-    currentTurnPlayerId: next.id,
-    currentTurnNumber: game.currentTurnNumber + 1,
-    turnPhase: TurnPhase.Rolling,
-    diceValue: null,
-    pendingResponderPlayerId: null,
-  });
-}
+): Promise<Map<number, Card[]>> {
+  const leftIds = players
+    .filter((player) => player.leftAt !== null)
+    .map((player) => player.id);
+  const revealed = new Map<number, Card[]>();
+  if (leftIds.length === 0) return revealed;
 
-export async function finishGame(
-  manager: EntityManager,
-  game: Game,
-  winnerPlayerId: number,
-): Promise<void> {
-  await updateGame(manager, game, {
-    status: GameStatus.Finished,
-    winnerPlayerId,
-    finishedAt: new Date(),
-    diceValue: null,
-    pendingResponderPlayerId: null,
+  const rows = await manager.getRepository(PlayerHand).find({
+    where: { gamePlayerId: In(leftIds) },
+    relations: { card: true },
   });
+  for (const row of rows) {
+    revealed.set(row.gamePlayerId, [
+      ...(revealed.get(row.gamePlayerId) ?? []),
+      row.card,
+    ]);
+  }
+  for (const [playerId, cards] of revealed) {
+    revealed.set(playerId, cards.sort(compareCards));
+  }
+  return revealed;
 }
 
 async function findPlace(manager: EntityManager, slug: string): Promise<Card> {
@@ -311,6 +363,9 @@ async function placePawnInside(
     diceValue: null,
     turnPhase: TurnPhase.InPlace,
   });
+  await recordEvent(manager, game, GameEventType.EnteredPlace, me.id, {
+    place: place.slug,
+  });
 }
 
 function assertMoving(game: Game): void {
@@ -336,7 +391,7 @@ function reachability({ game, me, players }: TurnContext): Reachability {
   return computeReachableMoves(
     toPawn(me),
     game.diceValue ?? 0,
-    players.map(toPawn),
+    players.filter((player) => player.leftAt === null).map(toPawn),
   );
 }
 

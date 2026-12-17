@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AbsenceMonitor } from './absence.monitor';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { DetectivesModule } from '../detectives/detectives.module';
 import { Game } from './entities/game.entity';
@@ -10,6 +11,7 @@ import { GamePlayController } from './game-play.controller';
 import { GamePlayService } from './game-play.service';
 import { GamesController } from './games.controller';
 import { GamesService } from './games.service';
+import { PresenceService } from './presence.service';
 
 @Module({
   imports: [
@@ -17,7 +19,13 @@ import { GamesService } from './games.service';
     DetectivesModule,
   ],
   controllers: [GamesController, GamePlayController],
-  providers: [GamesService, GamePlayService, GameLockService],
+  providers: [
+    GamesService,
+    GamePlayService,
+    GameLockService,
+    PresenceService,
+    AbsenceMonitor,
+  ],
   exports: [GamePlayService],
 })
 export class GamesModule {}

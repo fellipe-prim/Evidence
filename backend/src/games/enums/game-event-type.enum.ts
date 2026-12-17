@@ -1,0 +1,15 @@
+export enum GameEventType {
+  GameStarted = 'game_started',
+  TurnStarted = 'turn_started',
+  TurnSkipped = 'turn_skipped',
+  DiceRolled = 'dice_rolled',
+  Moved = 'moved',
+  EnteredPlace = 'entered_place',
+  SuggestionMade = 'suggestion_made',
+  RefutationPassed = 'refutation_passed',
+  CardShown = 'card_shown',
+  NobodyRefuted = 'nobody_refuted',
+  AccusationMade = 'accusation_made',
+  PlayerLeft = 'player_left',
+  GameFinished = 'game_finished',
+}

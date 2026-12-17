@@ -6,11 +6,14 @@ import { GamePlayer } from '../games/entities/game-player.entity';
 import { GameSolution } from '../games/entities/game-solution.entity';
 import { TurnPhase } from '../games/enums/turn-phase.enum';
 import { assertPhase } from '../games/game-assertions';
+import { GameEventType } from '../games/enums/game-event-type.enum';
+import { recordEvent } from '../games/events/game-events';
+import { GamePlayService } from '../games/game-play.service';
 import {
   finishGame,
-  GamePlayService,
   passTurn,
-} from '../games/game-play.service';
+  settleIfOneRemains,
+} from '../games/game-state.updates';
 import type { AccuseInput } from './dto/accusation.schemas';
 import { Accusation } from './entities/accusation.entity';
 
@@ -54,9 +57,13 @@ export class AccusationsService {
           ...input,
           isCorrect,
         });
+        await recordEvent(manager, game, GameEventType.AccusationMade, me.id, {
+          ...input,
+          isCorrect,
+        });
 
         if (isCorrect) {
-          await finishGame(manager, game, me.id);
+          await finishGame(manager, game, me.id, 'solved');
           return;
         }
 
@@ -65,10 +72,7 @@ export class AccusationsService {
           .update({ id: me.id }, { isEliminated: true });
         me.isEliminated = true;
 
-        const remaining = players.filter((player) => !player.isEliminated);
-        if (remaining.length === 1) {
-          await finishGame(manager, game, remaining[0].id);
-        } else {
+        if (!(await settleIfOneRemains(manager, game, players))) {
           await passTurn(manager, game, players, me.id);
         }
       },

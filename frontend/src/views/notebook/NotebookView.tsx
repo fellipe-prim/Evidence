@@ -6,6 +6,7 @@ import { useNotebookController } from "@/controllers";
 
 interface NotebookViewProps {
   cards: Card[];
+  roomCode: string;
   gamePlayerId: number;
   knownCardIds: ReadonlySet<number>;
 }
@@ -40,6 +41,7 @@ const MARK_STYLES: Record<
  */
 export function NotebookView({
   cards,
+  roomCode,
   gamePlayerId,
   knownCardIds,
 }: NotebookViewProps) {
@@ -53,8 +55,9 @@ export function NotebookView({
     cycleMark,
     setCustomNote,
     resetNotes,
+    saveError,
     maxNoteLength,
-  } = useNotebookController(cards, gamePlayerId, knownCardIds);
+  } = useNotebookController(cards, gamePlayerId, knownCardIds, roomCode);
 
   const [confirmingReset, setConfirmingReset] = useState(false);
 
@@ -104,6 +107,12 @@ export function NotebookView({
           </button>
         )}
       </div>
+
+      {saveError && (
+        <p className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-1.5 text-[11px] text-red-200">
+          {saveError}
+        </p>
+      )}
 
       {/* Category tabs */}
       <div className="grid grid-cols-3 gap-1 rounded-xl bg-zinc-950 p-1 text-xs">

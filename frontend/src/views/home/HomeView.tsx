@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { User } from "@/models";
 import { useHomeController } from "@/controllers";
+import { MyGamesSection } from "./MyGamesSection";
 
 interface HomeViewProps {
   currentUser: User;
@@ -14,6 +15,7 @@ interface HomeViewProps {
  */
 export function HomeView({ currentUser }: HomeViewProps) {
   const {
+    myGames,
     roomCode,
     error,
     isCreating,
@@ -122,6 +124,8 @@ export function HomeView({ currentUser }: HomeViewProps) {
             </form>
           </section>
         </main>
+
+        <MyGamesSection games={myGames} />
 
         {/* Dev shortcut to jump directly into the board */}
         <footer className="flex justify-center">

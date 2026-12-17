@@ -14,10 +14,10 @@ import {
   type GameStateSuggestion,
 } from "@/models";
 import type { GameOverOutcome } from "@/views/game/GameOverModal";
-import type { GameLogEntry } from "@/views/game/GameLogView";
 import { coordKey } from "./board.controller";
-import { describeStateChange, placeName, playerName } from "./game-log.controller";
+import { placeName, playerName, toLogEntries } from "./game-log.controller";
 import { useBoardController } from "./useBoardController";
+import { useGameEvents } from "./useGameEvents";
 
 const POLL_INTERVAL_MS = 2000;
 const MAX_LOG_ENTRIES = 50;
@@ -40,6 +40,7 @@ export interface GameOverInfo {
 interface StatusContext {
   isMyTurn: boolean;
   isEliminated: boolean;
+  hasLeft: boolean;
   hasMoves: boolean;
   myPlace: string | null;
   suggestion: GameStateSuggestion | null;
@@ -47,7 +48,7 @@ interface StatusContext {
 
 function describeStatus(
   state: GameState,
-  { isMyTurn, isEliminated, hasMoves, myPlace, suggestion }: StatusContext
+  { isMyTurn, isEliminated, hasLeft, hasMoves, myPlace, suggestion }: StatusContext
 ): string {
   if (state.status === GameStatus.Finished) {
     return state.winnerPlayerId === state.me.playerId
@@ -65,6 +66,8 @@ function describeStatus(
       ? `Aguardando ${responder} refutar o seu palpite.`
       : `Aguardando ${responder} refutar o palpite de ${author}.`;
   }
+
+  if (hasLeft) return "Você saiu desta partida.";
 
   if (isEliminated) {
     return `Você foi eliminado, mas continua refutando palpites. Vez de ${playerName(state, state.currentPlayerId)}.`;
@@ -124,16 +127,15 @@ export function useGameController(roomCode: string) {
   });
 
   const board = useBoardController(state);
-
-  const [loggedState, setLoggedState] = useState<GameState | null>(null);
-  const [logs, setLogs] = useState<GameLogEntry[]>([]);
-  if (state && state !== loggedState) {
-    setLoggedState(state);
-    const entries = describeStateChange(loggedState, state);
-    if (entries.length > 0) {
-      setLogs((prev) => [...entries.reverse(), ...prev].slice(0, MAX_LOG_ENTRIES));
-    }
-  }
+  const events = useGameEvents(code, state?.lastEventId);
+  const history = useMemo(
+    () =>
+      state
+        ? toLogEntries({ players: state.players, myPlayerId: state.me.playerId, cards }, events)
+        : [],
+    [state, cards, events]
+  );
+  const logs = useMemo(() => history.slice(0, MAX_LOG_ENTRIES), [history]);
 
   useEffect(() => {
     if (state?.status === GameStatus.Waiting) router.replace(`/sala/${code}`);
@@ -149,8 +151,10 @@ export function useGameController(roomCode: string) {
   const canEndTurn =
     isMyTurn && !!state && PHASES_THAT_CAN_END.includes(state.turnPhase) && !isBusy;
   const canAccuse = isMyTurn && state?.turnPhase !== TurnPhase.WaitingRefutation && !isBusy;
-  const isEliminated =
-    state?.players.find((player) => player.id === state.me.playerId)?.isEliminated ?? false;
+  const mePlayer = state?.players.find((player) => player.id === state.me.playerId);
+  const isEliminated = mePlayer?.isEliminated ?? false;
+  const hasLeft = mePlayer?.hasLeft ?? false;
+  const canAbandon = state?.status === GameStatus.InProgress && !hasLeft && !isBusy;
 
   const rollDice = () => {
     if (canRoll) void run("roll", () => gamePlayApi.rollDice(code));
@@ -172,7 +176,14 @@ export function useGameController(roomCode: string) {
 
   const hand = useMemo(() => state?.me.hand ?? [], [state]);
   const knownCardIds = useMemo(
-    () => new Set([...hand, ...(state?.me.seenCards ?? [])].map((card) => card.id)),
+    () =>
+      new Set(
+        [
+          ...hand,
+          ...(state?.me.seenCards ?? []),
+          ...(state?.players.flatMap((player) => player.revealedHand) ?? []),
+        ].map((card) => card.id)
+      ),
     [hand, state]
   );
 
@@ -203,6 +214,12 @@ export function useGameController(roomCode: string) {
       ? run("accuse", () => gamePlayApi.accuse(code, suspectCardId, weaponCardId, placeCardId))
       : Promise.resolve(false);
 
+  const abandon = async () => {
+    if (!canAbandon) return;
+    const ok = await run("abandon", () => gamePlayApi.abandon(code));
+    if (ok) router.push("/");
+  };
+
   const respond = (cardId: number) => {
     if (isRefuting && !isBusy) void run("respond", () => gamePlayApi.respond(code, cardId));
   };
@@ -213,7 +230,7 @@ export function useGameController(roomCode: string) {
       : null;
 
   const statusMessage = state
-    ? describeStatus(state, { isMyTurn, isEliminated, hasMoves, myPlace, suggestion })
+    ? describeStatus(state, { isMyTurn, isEliminated, hasLeft, hasMoves, myPlace, suggestion })
     : "";
 
   const solutionCards = state?.solution
@@ -242,6 +259,7 @@ export function useGameController(roomCode: string) {
     suggestion,
     myPlaceCard,
     logs,
+    history,
     loadError,
     actionError,
     isMyTurn,
@@ -249,6 +267,8 @@ export function useGameController(roomCode: string) {
     canEndTurn,
     canSuggest,
     canAccuse,
+    canAbandon,
+    isLeaving: pendingAction === "abandon",
     isRefuting,
     isEliminated,
     gameOver,
@@ -260,6 +280,7 @@ export function useGameController(roomCode: string) {
     endTurn,
     suggest,
     accuse,
+    abandon,
     respond,
   };
 }

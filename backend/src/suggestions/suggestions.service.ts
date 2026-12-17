@@ -3,18 +3,22 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
-import { In, type EntityManager } from 'typeorm';
 import { assertCardType } from '../cards/card-assertions';
 import { CardType } from '../cards/enums/card-type.enum';
 import type { GameState } from '../games/dto/game-state.dto';
-import { PlayerHand } from '../games/entities/player-hand.entity';
+import { GameEventType } from '../games/enums/game-event-type.enum';
 import { TurnPhase } from '../games/enums/turn-phase.enum';
+import { recordEvent } from '../games/events/game-events';
 import { assertPhase } from '../games/game-assertions';
-import { GamePlayService, updateGame } from '../games/game-play.service';
-import { SuggestionResponse } from './entities/suggestion-response.entity';
+import { GamePlayService } from '../games/game-play.service';
+import { updateGame } from '../games/game-state.updates';
 import { Suggestion } from './entities/suggestion.entity';
-import { ResponseResult } from './enums/response-result.enum';
-import { planRefutation } from './refutation.rules';
+import {
+  continueRefutation,
+  findActiveSuggestion,
+  matchingCardIds,
+  showCard,
+} from './refutation.flow';
 
 @Injectable()
 export class SuggestionsService {
@@ -54,36 +58,13 @@ export class SuggestionsService {
             placeCardId: place.id,
           }),
         );
-
-        const cardIds = [suspectCardId, weaponCardId, place.id];
-        const holdings = await findHoldings(manager, game.id, cardIds);
-        const { passedPlayerIds, responderId } = planRefutation(
-          players,
-          me.id,
-          holdings,
-          cardIds,
-        );
-
-        if (passedPlayerIds.length > 0) {
-          await manager.getRepository(SuggestionResponse).insert(
-            passedPlayerIds.map((playerId, index) => ({
-              suggestionId: suggestion.id,
-              responseOrder: index + 1,
-              responderPlayerId: playerId,
-              result: ResponseResult.Passed,
-              shownCardId: null,
-            })),
-          );
-        }
-
-        await updateGame(manager, game, {
-          diceValue: null,
-          pendingResponderPlayerId: responderId,
-          turnPhase:
-            responderId === null
-              ? TurnPhase.Ending
-              : TurnPhase.WaitingRefutation,
+        await updateGame(manager, game, { diceValue: null });
+        await recordEvent(manager, game, GameEventType.SuggestionMade, me.id, {
+          suspectCardId,
+          weaponCardId,
+          placeCardId: place.id,
         });
+        await continueRefutation(manager, game, suggestion, players);
       },
     );
   }
@@ -104,59 +85,16 @@ export class SuggestionsService {
           );
         }
 
-        const suggestion = await manager
-          .getRepository(Suggestion)
-          .findOneOrFail({
-            where: { gameId: game.id, turnNumber: game.currentTurnNumber },
-            order: { id: 'DESC' },
-          });
-        const inSuggestion = [
-          suggestion.suspectCardId,
-          suggestion.weaponCardId,
-          suggestion.placeCardId,
-        ].includes(cardId);
-        const inHand = await manager
-          .getRepository(PlayerHand)
-          .existsBy({ gamePlayerId: me.id, cardId });
-        if (!inSuggestion || !inHand) {
+        const suggestion = await findActiveSuggestion(manager, game);
+        const matching = await matchingCardIds(manager, suggestion, me.id);
+        if (!matching.includes(cardId)) {
           throw new ConflictException(
             'Mostre uma carta da sua mão que esteja no palpite',
           );
         }
-
-        const responses = manager.getRepository(SuggestionResponse);
-        await responses.insert({
-          suggestionId: suggestion.id,
-          responseOrder:
-            (await responses.countBy({ suggestionId: suggestion.id })) + 1,
-          responderPlayerId: me.id,
-          result: ResponseResult.Showed,
-          shownCardId: cardId,
-        });
-
-        await updateGame(manager, game, {
-          pendingResponderPlayerId: null,
-          turnPhase: TurnPhase.Ending,
-        });
+        await showCard(manager, game, suggestion, me.id, cardId);
       },
       { requireTurn: false },
     );
   }
-}
-
-async function findHoldings(
-  manager: EntityManager,
-  gameId: number,
-  cardIds: number[],
-): Promise<Map<number, Set<number>>> {
-  const rows = await manager
-    .getRepository(PlayerHand)
-    .findBy({ gameId, cardId: In(cardIds) });
-  const holdings = new Map<number, Set<number>>();
-  for (const row of rows) {
-    const cards = holdings.get(row.gamePlayerId) ?? new Set<number>();
-    cards.add(row.cardId);
-    holdings.set(row.gamePlayerId, cards);
-  }
-  return holdings;
 }

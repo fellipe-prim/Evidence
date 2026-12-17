@@ -8,3 +8,5 @@ export * from "./note.model";
 export * from "./board.model";
 export * from "./lobby.model";
 export * from "./game-state.model";
+export * from "./game-event.model";
+export * from "./my-game.model";

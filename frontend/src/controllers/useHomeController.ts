@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { authApi, gamesApi, getErrorMessage } from "@/lib/api";
-import { ROOM_CODE_LENGTH, ROOM_CODE_PATTERN } from "@/models";
+import { ROOM_CODE_LENGTH, ROOM_CODE_PATTERN, type MyGame } from "@/models";
 
 /**
  * React controller for the authenticated home screen (`/`).
@@ -16,6 +16,22 @@ export function useHomeController() {
   const [isCreating, setIsCreating] = useState(false);
   const [isJoining, setIsJoining] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [myGames, setMyGames] = useState<MyGame[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    gamesApi.mine().then(
+      (games) => {
+        if (!cancelled) setMyGames(games);
+      },
+      () => {
+        if (!cancelled) setMyGames([]);
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const createRoom = async () => {
     setError(null);
@@ -62,6 +78,7 @@ export function useHomeController() {
   };
 
   return {
+    myGames,
     roomCode,
     error,
     isCreating,

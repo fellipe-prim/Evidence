@@ -40,12 +40,18 @@ function toBoardPawn(player: GameStatePlayer, state: GameState): BoardPawn {
     isMe: player.id === state.me.playerId,
     isResponding: player.id === state.lastSuggestion?.pendingPlayerId,
     isEliminated: player.isEliminated,
+    isAway: player.isAway,
+    hasLeft: player.hasLeft,
     isWinner: player.id === state.winnerPlayerId,
   };
 }
 
 function toBoardPawns(state: GameState): BoardPawn[] {
   return state.players.map((player) => toBoardPawn(player, state));
+}
+
+function onBoard(pawns: BoardPawn[]): BoardPawn[] {
+  return pawns.filter((pawn) => !pawn.hasLeft);
 }
 
 function walkTargets(after: GameStatePlayer): Set<string> {
@@ -71,7 +77,7 @@ function detectWalk(prev: GameState | null, next: GameState): PawnWalk | null {
   const mover = prevPawns.find((pawn) => pawn.playerId === before.id);
   if (!mover) return null;
   const steps = prev.turnPhase === TurnPhase.Moving ? prev.diceValue : null;
-  const path = findMovePath(mover, steps, walkTargets(after), prevPawns, BOARD_PLACES);
+  const path = findMovePath(mover, steps, walkTargets(after), onBoard(prevPawns), BOARD_PLACES);
   return path && path.length > 0 ? { playerId: before.id, path, step: 0 } : null;
 }
 
@@ -121,7 +127,7 @@ export function useBoardController(state: GameState | null) {
       state.diceValue !== null &&
       myPawn?.isCurrentPlayer;
     if (!state || !myPawn || !canMove) return NO_REACH;
-    return computeReachableMoves(myPawn, state.diceValue ?? 0, realPawns, BOARD_PLACES);
+    return computeReachableMoves(myPawn, state.diceValue ?? 0, onBoard(realPawns), BOARD_PLACES);
   }, [state, myPawn, realPawns]);
 
   return {
