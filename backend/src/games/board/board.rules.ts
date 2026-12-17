@@ -64,6 +64,12 @@ export function isStreetTile(
   );
 }
 
+interface WalkStart {
+  x: number;
+  y: number;
+  used: number;
+}
+
 export function computeReachableMoves(
   activePawn: BoardPawn,
   steps: number,
@@ -77,7 +83,7 @@ export function computeReachableMoves(
   const lookup =
     places === BOARD_PLACES ? DEFAULT_LOOKUP : buildBoardLookup(places);
 
-  const occupiedByOthers = new Set<string>();
+  const occupied = new Set<string>();
   for (const pawn of allPawns) {
     if (
       pawn.id !== activePawn.id &&
@@ -85,58 +91,53 @@ export function computeReachableMoves(
       pawn.posX !== null &&
       pawn.posY !== null
     ) {
-      occupiedByOthers.add(coordKey(pawn.posX, pawn.posY));
+      occupied.add(coordKey(pawn.posX, pawn.posY));
     }
   }
+  const isWalkable = (x: number, y: number) =>
+    isStreetTile(x, y, lookup) && !occupied.has(coordKey(x, y));
 
-  const visited = new Map<string, number>();
-  const queue: { x: number; y: number; dist: number }[] = [];
-
+  let starts: WalkStart[];
   if (activePawn.placeId) {
-    const currentPlace = places.find(
-      (place) => place.id === activePawn.placeId,
-    );
-    if (!currentPlace) return { tiles, places: reachablePlaces };
-
-    for (const door of currentPlace.doors) {
-      const key = coordKey(door.x, door.y);
-      if (occupiedByOthers.has(key)) continue;
-      visited.set(key, 1);
-      tiles.add(key);
-      queue.push({ x: door.x, y: door.y, dist: 1 });
-    }
+    const place = places.find((item) => item.id === activePawn.placeId);
+    if (!place) return { tiles, places: reachablePlaces };
+    starts = place.doors
+      .filter((door) => isWalkable(door.x, door.y))
+      .map((door) => ({ x: door.x, y: door.y, used: 1 }));
   } else if (activePawn.posX !== null && activePawn.posY !== null) {
-    visited.set(coordKey(activePawn.posX, activePawn.posY), 0);
-    queue.push({ x: activePawn.posX, y: activePawn.posY, dist: 0 });
+    starts = [{ x: activePawn.posX, y: activePawn.posY, used: 0 }];
   } else {
     return { tiles, places: reachablePlaces };
   }
 
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-    const doorPlaceId = lookup.doorToPlace.get(coordKey(current.x, current.y));
-    if (doorPlaceId && doorPlaceId !== activePawn.placeId) {
+  const trail = new Set<string>();
+  const visit = (x: number, y: number, used: number): void => {
+    const key = coordKey(x, y);
+    const doorPlaceId = lookup.doorToPlace.get(key);
+    if (used > 0 && doorPlaceId && doorPlaceId !== activePawn.placeId) {
       reachablePlaces.add(doorPlaceId);
+      tiles.add(key);
     }
-    if (current.dist >= steps) continue;
-
+    if (used === steps) {
+      if (!doorPlaceId) tiles.add(key);
+      return;
+    }
     for (const [dx, dy] of DIRECTIONS) {
-      const nx = current.x + dx;
-      const ny = current.y + dy;
+      const nx = x + dx;
+      const ny = y + dy;
       const nextKey = coordKey(nx, ny);
-      if (!isStreetTile(nx, ny, lookup) || occupiedByOthers.has(nextKey)) {
-        continue;
-      }
-
-      const nextDist = current.dist + 1;
-      const prevDist = visited.get(nextKey);
-      if (prevDist === undefined || nextDist < prevDist) {
-        visited.set(nextKey, nextDist);
-        tiles.add(nextKey);
-        queue.push({ x: nx, y: ny, dist: nextDist });
-      }
+      if (!isWalkable(nx, ny) || trail.has(nextKey)) continue;
+      trail.add(nextKey);
+      visit(nx, ny, used + 1);
+      trail.delete(nextKey);
     }
-  }
+  };
 
+  for (const start of starts) {
+    const startKey = coordKey(start.x, start.y);
+    trail.add(startKey);
+    visit(start.x, start.y, start.used);
+    trail.delete(startKey);
+  }
   return { tiles, places: reachablePlaces };
 }

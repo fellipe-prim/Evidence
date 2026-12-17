@@ -12,6 +12,7 @@ import { SuggestionResponse } from '../suggestions/entities/suggestion-response.
 import { Suggestion } from '../suggestions/entities/suggestion.entity';
 import { ResponseResult } from '../suggestions/enums/response-result.enum';
 import {
+  buildBoardLookup,
   coordKey,
   computeReachableMoves,
   type BoardPawn,
@@ -40,6 +41,7 @@ const PLAYER_RELATIONS = {
   currentPlaceCard: true,
 } as const;
 const CARD_TYPE_ORDER: readonly CardType[] = Object.values(CardType);
+const { doorToPlace } = buildBoardLookup();
 
 export interface TurnContext {
   manager: EntityManager;
@@ -87,8 +89,20 @@ export class GamePlayService {
     return this.play(code, userId, async (context) => {
       const { manager, game, me } = context;
       assertMoving(game);
-      if (!reachability(context).tiles.has(coordKey(x, y))) {
+      const key = coordKey(x, y);
+      if (!reachability(context).tiles.has(key)) {
         throw new ConflictException('Essa casa está fora do seu alcance');
+      }
+
+      const doorPlace = doorToPlace.get(key);
+      if (doorPlace) {
+        await placePawnInside(
+          manager,
+          game,
+          me,
+          await findPlace(manager, doorPlace),
+        );
+        return;
       }
 
       await manager
@@ -109,24 +123,11 @@ export class GamePlayService {
     return this.play(code, userId, async (context) => {
       const { manager, game, me } = context;
       assertMoving(game);
-      const place = await manager
-        .getRepository(Card)
-        .findOneBy({ slug: placeSlug, type: CardType.Place });
-      if (!place) throw new NotFoundException('Local não encontrado');
+      const place = await findPlace(manager, placeSlug);
       if (!reachability(context).places.has(place.slug)) {
         throw new ConflictException('Esse local está fora do seu alcance');
       }
-
-      await manager
-        .getRepository(GamePlayer)
-        .update(
-          { id: me.id },
-          { currentPlaceCardId: place.id, posX: null, posY: null },
-        );
-      await updateGame(manager, game, {
-        diceValue: null,
-        turnPhase: TurnPhase.InPlace,
-      });
+      await placePawnInside(manager, game, me, place);
     });
   }
 
@@ -283,6 +284,32 @@ export async function finishGame(
     finishedAt: new Date(),
     diceValue: null,
     pendingResponderPlayerId: null,
+  });
+}
+
+async function findPlace(manager: EntityManager, slug: string): Promise<Card> {
+  const place = await manager
+    .getRepository(Card)
+    .findOneBy({ slug, type: CardType.Place });
+  if (!place) throw new NotFoundException('Local não encontrado');
+  return place;
+}
+
+async function placePawnInside(
+  manager: EntityManager,
+  game: Game,
+  me: GamePlayer,
+  place: Card,
+): Promise<void> {
+  await manager
+    .getRepository(GamePlayer)
+    .update(
+      { id: me.id },
+      { currentPlaceCardId: place.id, posX: null, posY: null },
+    );
+  await updateGame(manager, game, {
+    diceValue: null,
+    turnPhase: TurnPhase.InPlace,
   });
 }
 
