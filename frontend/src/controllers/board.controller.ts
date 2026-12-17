@@ -73,11 +73,78 @@ export function buildBoardLookup(
   return { blockedCells, doorToPlace, doorDirections };
 }
 
-/**
- * Computes all street tiles and places reachable within `steps` moves using BFS.
- * - Exiting a place: stepping onto any of its doors costs 1 step.
- * - Reaching another place's door within range enables entering that place.
- */
+export interface BoardCoord {
+  x: number;
+  y: number;
+}
+
+interface WalkStart extends BoardCoord {
+  used: number;
+}
+
+interface WalkContext {
+  lookup: BoardLookup;
+  starts: WalkStart[];
+  neighbors: (x: number, y: number) => BoardCoord[];
+}
+
+function createWalkContext(
+  activePawn: BoardPawn,
+  allPawns: BoardPawn[],
+  places: BoardPlace[]
+): WalkContext | null {
+  const lookup = buildBoardLookup(places);
+  const occupied = new Set<string>();
+  for (const pawn of allPawns) {
+    if (
+      pawn.playerId !== activePawn.playerId &&
+      pawn.placeId === null &&
+      pawn.posX !== null &&
+      pawn.posY !== null
+    ) {
+      occupied.add(coordKey(pawn.posX, pawn.posY));
+    }
+  }
+
+  const isWalkable = (x: number, y: number) =>
+    x >= 0 &&
+    y >= 0 &&
+    x < BOARD_GRID_SIZE &&
+    y < BOARD_GRID_SIZE &&
+    !lookup.blockedCells.has(coordKey(x, y)) &&
+    !occupied.has(coordKey(x, y));
+
+  const neighbors = (x: number, y: number) =>
+    DIRECTIONS.map(([dx, dy]) => ({ x: x + dx, y: y + dy })).filter((next) =>
+      isWalkable(next.x, next.y)
+    );
+
+  if (activePawn.placeId) {
+    const place = places.find((item) => item.id === activePawn.placeId);
+    if (!place) return null;
+    const starts = place.doors
+      .filter((door) => isWalkable(door.x, door.y))
+      .map((door) => ({ x: door.x, y: door.y, used: 1 }));
+    return { lookup, starts, neighbors };
+  }
+  if (activePawn.posX === null || activePawn.posY === null) return null;
+  return {
+    lookup,
+    starts: [{ x: activePawn.posX, y: activePawn.posY, used: 0 }],
+    neighbors,
+  };
+}
+
+function enteredPlace(
+  context: WalkContext,
+  activePawn: BoardPawn,
+  key: string,
+  used: number
+): string | null {
+  const placeId = context.lookup.doorToPlace.get(key);
+  return used > 0 && placeId && placeId !== activePawn.placeId ? placeId : null;
+}
+
 export function computeReachableMoves(
   activePawn: BoardPawn,
   steps: number,
@@ -86,87 +153,99 @@ export function computeReachableMoves(
 ): BoardReachability {
   const tiles = new Set<string>();
   const reachablePlaces = new Set<string>();
+  const context = steps > 0 ? createWalkContext(activePawn, allPawns, places) : null;
+  if (!context) return { tiles, places: reachablePlaces };
 
-  if (steps <= 0) {
-    return { tiles, places: reachablePlaces };
-  }
-
-  const { blockedCells, doorToPlace } = buildBoardLookup(places);
-
-  // Street tiles occupied by other players cannot be traversed.
-  const occupiedByOthers = new Set<string>();
-  for (const pawn of allPawns) {
-    if (
-      pawn.playerId !== activePawn.playerId &&
-      pawn.placeId === null &&
-      pawn.posX !== null &&
-      pawn.posY !== null
-    ) {
-      occupiedByOthers.add(coordKey(pawn.posX, pawn.posY));
-    }
-  }
-
-  const visited = new Map<string, number>();
-  const queue: { x: number; y: number; dist: number }[] = [];
-
-  if (activePawn.placeId) {
-    const currentPlace = places.find((p) => p.id === activePawn.placeId);
-    if (!currentPlace) {
-      return { tiles, places: reachablePlaces };
-    }
-
-    for (const door of currentPlace.doors) {
-      const key = coordKey(door.x, door.y);
-      if (occupiedByOthers.has(key)) continue;
-      visited.set(key, 1);
+  const trail = new Set<string>();
+  const visit = (x: number, y: number, used: number) => {
+    const key = coordKey(x, y);
+    const placeId = enteredPlace(context, activePawn, key, used);
+    if (placeId) {
+      reachablePlaces.add(placeId);
       tiles.add(key);
-      queue.push({ x: door.x, y: door.y, dist: 1 });
     }
-  } else if (activePawn.posX !== null && activePawn.posY !== null) {
-    const startKey = coordKey(activePawn.posX, activePawn.posY);
-    visited.set(startKey, 0);
-    queue.push({ x: activePawn.posX, y: activePawn.posY, dist: 0 });
-  } else {
-    return { tiles, places: reachablePlaces };
+    if (used === steps) {
+      if (!context.lookup.doorToPlace.has(key)) tiles.add(key);
+      return;
+    }
+    for (const next of context.neighbors(x, y)) {
+      const nextKey = coordKey(next.x, next.y);
+      if (trail.has(nextKey)) continue;
+      trail.add(nextKey);
+      visit(next.x, next.y, used + 1);
+      trail.delete(nextKey);
+    }
+  };
+
+  for (const start of context.starts) {
+    trail.add(coordKey(start.x, start.y));
+    visit(start.x, start.y, start.used);
+    trail.delete(coordKey(start.x, start.y));
+  }
+  return { tiles, places: reachablePlaces };
+}
+
+export function findMovePath(
+  activePawn: BoardPawn,
+  steps: number | null,
+  targets: ReadonlySet<string>,
+  allPawns: BoardPawn[],
+  places: BoardPlace[] = BOARD_PLACES
+): BoardCoord[] | null {
+  const context = createWalkContext(activePawn, allPawns, places);
+  if (!context) return null;
+  const isDoorTarget = [...targets].some((key) => context.lookup.doorToPlace.has(key));
+  const fromPlace = activePawn.placeId !== null;
+  const firstStep = (start: WalkStart) => (fromPlace ? [{ x: start.x, y: start.y }] : []);
+
+  if (steps !== null && !isDoorTarget) {
+    const trail: BoardCoord[] = [];
+    const seen = new Set<string>();
+    const search = (x: number, y: number, used: number): boolean => {
+      if (used === steps) return targets.has(coordKey(x, y));
+      for (const next of context.neighbors(x, y)) {
+        const nextKey = coordKey(next.x, next.y);
+        if (seen.has(nextKey)) continue;
+        seen.add(nextKey);
+        trail.push(next);
+        if (search(next.x, next.y, used + 1)) return true;
+        trail.pop();
+        seen.delete(nextKey);
+      }
+      return false;
+    };
+    for (const start of context.starts) {
+      seen.clear();
+      trail.length = 0;
+      seen.add(coordKey(start.x, start.y));
+      if (search(start.x, start.y, start.used)) return [...firstStep(start), ...trail];
+    }
+    return null;
   }
 
+  const previous = new Map<string, string | null>();
+  const queue: BoardCoord[] = [];
+  for (const start of context.starts) {
+    previous.set(coordKey(start.x, start.y), null);
+    queue.push(start);
+  }
   while (queue.length > 0) {
     const current = queue.shift()!;
-    const currentKey = coordKey(current.x, current.y);
-
-    const doorPlaceId = doorToPlace.get(currentKey);
-    if (
-      doorPlaceId &&
-      doorPlaceId !== activePawn.placeId &&
-      current.dist <= steps
-    ) {
-      reachablePlaces.add(doorPlaceId);
+    const key = coordKey(current.x, current.y);
+    if (targets.has(key) && (fromPlace || previous.get(key) !== null)) {
+      const path: BoardCoord[] = [];
+      for (let step: string | null = key; step !== null; step = previous.get(step) ?? null) {
+        const [x, y] = step.split(",").map(Number);
+        path.unshift({ x, y });
+      }
+      return fromPlace ? path : path.slice(1);
     }
-
-    if (current.dist >= steps) continue;
-
-    for (const [dx, dy] of DIRECTIONS) {
-      const nx = current.x + dx;
-      const ny = current.y + dy;
-
-      if (nx < 0 || nx >= BOARD_GRID_SIZE || ny < 0 || ny >= BOARD_GRID_SIZE) {
-        continue;
-      }
-
-      const nextKey = coordKey(nx, ny);
-      if (blockedCells.has(nextKey) || occupiedByOthers.has(nextKey)) {
-        continue;
-      }
-
-      const nextDist = current.dist + 1;
-      const prevDist = visited.get(nextKey);
-      if (prevDist === undefined || nextDist < prevDist) {
-        visited.set(nextKey, nextDist);
-        tiles.add(nextKey);
-        queue.push({ x: nx, y: ny, dist: nextDist });
-      }
+    for (const next of context.neighbors(current.x, current.y)) {
+      const nextKey = coordKey(next.x, next.y);
+      if (previous.has(nextKey)) continue;
+      previous.set(nextKey, key);
+      queue.push(next);
     }
   }
-
-  return { tiles, places: reachablePlaces };
+  return null;
 }

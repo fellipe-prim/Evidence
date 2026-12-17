@@ -237,7 +237,9 @@ export function BoardView({ roomCode }: BoardViewProps) {
                 const key = coordKey(x, y);
                 if (lookup.blockedCells.has(key)) return null;
 
-                const isDoor = lookup.doorToPlace.has(key);
+                const doorPlaceId = lookup.doorToPlace.get(key);
+                const isDoor = doorPlaceId !== undefined;
+                const doorPlaceName = places.find((place) => place.id === doorPlaceId)?.name;
                 const doorDirection = lookup.doorDirections.get(key);
                 const isReachable = reachableTiles.has(key);
                 const pawnHere = pawns.find(
@@ -266,7 +268,11 @@ export function BoardView({ roomCode }: BoardViewProps) {
                     type="button"
                     disabled={!isReachable}
                     onClick={() => isReachable && moveToTile(x, y)}
-                    title={isDoor ? `Entrada (${x}, ${y})` : `Rua (${x}, ${y})`}
+                    title={
+                      isDoor
+                        ? `${isReachable ? "Entrar em" : "Entrada de"} ${doorPlaceName}`
+                        : `Rua (${x}, ${y})`
+                    }
                     className={tileClasses}
                     style={{
                       gridColumn: `${x + 1} / span 1`,
