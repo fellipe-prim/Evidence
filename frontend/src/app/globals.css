@@ -2,6 +2,7 @@
 
 @theme {
   --animate-step-in: step-in 0.45s ease-out both;
+  --animate-card-pop: card-pop 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
 
   @keyframes step-in {
     from {
@@ -13,4 +14,96 @@
       transform: translateX(0);
     }
   }
+
+  @keyframes card-pop {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.94);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+}
+
+/* 3D card flip utilities used by EvidenceCard during refutations and envelope reveal */
+.card-perspective {
+  perspective: 1000px;
+}
+
+.card-flip-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.card-flip-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.card-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.card-face-front {
+  transform: rotateY(180deg);
+}
+
+/* Envelope opening reveal choreography for refutations */
+@keyframes envelope-enter {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes envelope-flap-open {
+  0% {
+    transform: rotateX(0deg);
+    z-index: 30;
+  }
+  55% {
+    z-index: 30;
+  }
+  100% {
+    transform: rotateX(175deg);
+    z-index: 5;
+  }
+}
+
+@keyframes envelope-card-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(64px) scale(0.9);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(-112px) scale(1);
+  }
+}
+
+.animate-envelope-enter {
+  animation: envelope-enter 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-envelope-flap {
+  transform-origin: top center;
+  animation: envelope-flap-open 0.55s 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-envelope-card {
+  animation: envelope-card-rise 0.75s 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
 }

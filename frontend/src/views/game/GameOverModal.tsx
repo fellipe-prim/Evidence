@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { CardType, type Card } from "@/models";
+import type { Card } from "@/models";
+import { EvidenceCard } from "@/views/cards/EvidenceCard";
 
 export type GameOverOutcome = "victory" | "eliminated";
 
@@ -18,14 +19,9 @@ interface GameOverModalProps {
   onContinueSpectating?: () => void;
 }
 
-const TYPE_LABELS: Record<CardType, string> = {
-  [CardType.Suspect]: "Suspeito",
-  [CardType.Weapon]: "Arma",
-  [CardType.Place]: "Local",
-};
-
 /**
- * End-of-match / elimination modal revealing the confidential crime envelope.
+ * End-of-match / elimination modal revealing the confidential crime envelope
+ * with staggered 3D card flip animations.
  */
 export function GameOverModal({
   outcome,
@@ -42,7 +38,7 @@ export function GameOverModal({
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-md rounded-2xl border border-zinc-700 bg-zinc-900 p-6 text-zinc-100 shadow-2xl">
+      <div className="w-full max-w-lg rounded-2xl border border-zinc-700 bg-zinc-900 p-6 text-zinc-100 shadow-2xl">
         <div className="space-y-1 text-center">
           <p
             className={`text-xs font-bold uppercase tracking-widest ${
@@ -63,32 +59,20 @@ export function GameOverModal({
           </p>
         </div>
 
-        {/* Confidential envelope reveal */}
-        <div className="mt-5 space-y-2">
+        {/* Confidential envelope staggered 3D card reveal */}
+        <div className="mt-5 space-y-3">
           <p className="text-center text-[11px] font-semibold uppercase tracking-wider text-amber-400">
             Envelope Confidencial
           </p>
-          <div className="grid grid-cols-3 gap-2">
-            {solutionCards.map((card) => (
-              <div
+          <div className="grid grid-cols-3 gap-3">
+            {solutionCards.map((card, index) => (
+              <EvidenceCard
                 key={card.id}
-                className="rounded-xl border border-amber-400/30 bg-zinc-950 p-3 text-center"
-              >
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                  {TYPE_LABELS[card.type]}
-                </p>
-                <div className="mt-1.5 flex items-center justify-center gap-1.5">
-                  {card.color && (
-                    <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/40"
-                      style={{ backgroundColor: card.color }}
-                    />
-                  )}
-                  <span className="text-xs font-bold text-amber-100">
-                    {card.name}
-                  </span>
-                </div>
-              </div>
+                card={card}
+                size="md"
+                revealOnMount
+                revealDelayMs={250 + index * 320}
+              />
             ))}
           </div>
         </div>
