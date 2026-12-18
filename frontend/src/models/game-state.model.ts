@@ -22,6 +22,8 @@ export interface GameStatePlayer {
   posX: number | null;
   posY: number | null;
   isEliminated: boolean;
+  /** Exact number of cards currently held by this player (identities remain private). */
+  handCount: number;
 }
 
 /** Crime envelope, revealed once the match is finished or to an eliminated player. */
