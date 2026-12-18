@@ -15,6 +15,7 @@ import {
   useGameController,
   type BoardPawn,
 } from "@/controllers";
+import { EvidenceLogoMark } from "@/views/brand/EvidenceLogo";
 import { DiceRollOverlay } from "@/views/game/DiceRollOverlay";
 import { GameLogView } from "@/views/game/GameLogView";
 import { GameOverModal } from "@/views/game/GameOverModal";
@@ -267,7 +268,8 @@ export function BoardView({ roomCode }: BoardViewProps) {
       <header className="mx-auto flex w-full max-w-[1520px] shrink-0 flex-wrap items-start justify-between gap-3">
         <div className="rounded-2xl border border-amber-400/25 bg-[#14100d]/92 px-4 py-2.5 shadow-xl">
           <div className="flex items-center gap-2.5">
-            <span className="font-serif text-base font-bold tracking-wider text-amber-300">
+            <EvidenceLogoMark className="h-6 w-6 shrink-0" />
+            <span className="font-serif text-base font-bold tracking-wider text-[#f5ebd6]">
               EVIDENCE
             </span>
             <span className="rounded border border-amber-400/30 bg-black/50 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-200">

@@ -9,6 +9,7 @@ import { CardsModule } from './cards/cards.module';
 import { dataSourceOptions } from './data-source';
 import { DetectivesModule } from './detectives/detectives.module';
 import { GamesModule } from './games/games.module';
+import { HealthController } from './health.controller';
 import { NotesModule } from './notes/notes.module';
 import { SuggestionsModule } from './suggestions/suggestions.module';
 import { UsersModule } from './users/users.module';
@@ -28,5 +29,6 @@ import { UsersModule } from './users/users.module';
     AccusationsModule,
     NotesModule,
   ],
+  controllers: [HealthController],
 })
 export class AppModule {}

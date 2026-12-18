@@ -40,54 +40,74 @@ function statusLabel(game: MyGame): { text: string; className: string } {
   };
 }
 
+const MAX_RECENT_GAMES = 10;
+
 export function MyGamesSection({ games }: MyGamesSectionProps) {
+  const recentGames = games ? games.slice(0, MAX_RECENT_GAMES) : null;
+
   return (
-    <section className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-900/90 p-6">
-      <div className="space-y-1">
-        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
-          Suas investigações
-        </p>
-        <h2 className="text-lg font-bold text-zinc-100">Minhas partidas</h2>
+    <section className="space-y-3 rounded-2xl border border-amber-400/20 bg-[#14100d]/95 p-6 shadow-xl">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div className="space-y-1">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-emerald-400">
+            Suas investigações
+          </p>
+          <h2 className="font-serif text-lg font-bold text-[#f5ebd6]">
+            Minhas partidas
+          </h2>
+        </div>
+        {games && games.length > MAX_RECENT_GAMES && (
+          <span className="font-mono text-[11px] text-stone-400">
+            Mostrando as {MAX_RECENT_GAMES} mais recentes
+          </span>
+        )}
       </div>
 
-      {games === null ? (
-        <p className="text-xs text-zinc-500">Carregando partidas...</p>
-      ) : games.length === 0 ? (
-        <p className="text-xs text-zinc-500">
+      {recentGames === null ? (
+        <p className="text-xs text-stone-400">Carregando partidas...</p>
+      ) : recentGames.length === 0 ? (
+        <p className="text-xs text-stone-400">
           Você ainda não participou de nenhuma partida.
         </p>
       ) : (
         <ul className="space-y-2">
-          {games.map((game) => {
+          {recentGames.map((game) => {
             const link = linkFor(game);
             const status = statusLabel(game);
             return (
               <li
                 key={game.code}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-3"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-800 bg-black/50 px-4 py-3"
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <span
-                    className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/60"
-                    style={{ backgroundColor: game.detective.color }}
+                  <div
+                    className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border-2 bg-stone-900 bg-cover bg-center shadow"
+                    style={{
+                      borderColor: game.detective.color,
+                      backgroundImage: `url('/detectives/${game.detective.slug}.jpg')`,
+                    }}
                     title={game.detective.name}
                   />
                   <div className="min-w-0">
-                    <p className="font-mono text-sm font-bold text-amber-200">#{game.code}</p>
-                    <p className="truncate text-[11px] text-zinc-400">
+                    <p className="font-mono text-sm font-bold text-amber-200">
+                      #{game.code}
+                    </p>
+                    <p className="truncate text-[11px] text-stone-400">
                       {game.detective.name} • {game.playerCount}{" "}
                       {game.playerCount === 1 ? "jogador" : "jogadores"}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className={`text-xs font-semibold ${status.className}`}>{status.text}</span>
+                  <span className={`text-xs font-semibold ${status.className}`}>
+                    {status.text}
+                  </span>
                   <Link
                     href={link.href}
                     className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
                       link.primary
-                        ? "bg-amber-400 text-zinc-950 hover:bg-amber-300"
-                        : "border border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-zinc-500"
+                        ? "bg-[#d4a24c] text-stone-950 hover:bg-amber-300"
+                        : "border border-stone-700 bg-black/60 text-stone-200 hover:border-amber-400/50 hover:text-amber-200"
                     }`}
                   >
                     {link.label}
