@@ -1,6 +1,10 @@
 @import "tailwindcss";
 
-@theme {
+@theme inline {
+  --font-sans: var(--font-barlow), system-ui, sans-serif;
+  --font-serif: var(--font-dossier), "Courier New", monospace;
+  --font-mono: var(--font-ibm-mono), Consolas, monospace;
+
   --animate-step-in: step-in 0.45s ease-out both;
   --animate-card-pop: card-pop 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
 
@@ -25,6 +29,17 @@
       transform: translateY(0) scale(1);
     }
   }
+}
+
+/* Subtle lined notebook paper pattern for the detective deduction sheet */
+.paper-lines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 27px,
+    rgba(120, 96, 68, 0.14) 27px,
+    rgba(120, 96, 68, 0.14) 28px
+  );
 }
 
 /* 3D card flip utilities used by EvidenceCard during refutations and envelope reveal */
@@ -106,4 +121,39 @@
 
 .animate-envelope-card {
   animation: envelope-card-rise 0.75s 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Baldur's Gate 3-inspired 3D 1d6 cube stage & landing ring pulse */
+.dice-scene {
+  perspective: 900px;
+}
+
+.dice-cube {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  transform-style: preserve-3d;
+  transition: transform 1.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dice-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+@keyframes bg3-ring-pulse {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.75);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+.animate-bg3-ring {
+  animation: bg3-ring-pulse 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }

@@ -133,7 +133,7 @@ export function EvidenceCard({
               style={{ backgroundColor: card.color }}
             />
           )}
-          <span className="truncate text-xs font-bold tracking-tight text-zinc-100">
+          <span className="truncate font-serif text-xs font-bold tracking-tight text-amber-50">
             {card.name}
           </span>
         </div>
