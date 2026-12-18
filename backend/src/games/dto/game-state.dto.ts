@@ -29,6 +29,7 @@ export interface GameStatePlayer {
   hasLeft: boolean;
   isAway: boolean;
   revealedHand: Card[];
+  handCount: number;
 }
 
 export interface GameStateSolution {
@@ -66,6 +67,7 @@ export interface GameStateAccusation {
 
 export interface GameStateExtras {
   hand: Card[];
+  handCounts: ReadonlyMap<number, number>;
   seenCards: Card[];
   solution: GameSolution | null;
   lastSuggestion: Suggestion | null;
@@ -97,6 +99,7 @@ export function toGameState(
   me: GamePlayer,
   {
     hand,
+    handCounts,
     seenCards,
     solution,
     lastSuggestion,
@@ -117,7 +120,12 @@ export function toGameState(
     players: [...players]
       .sort((a, b) => a.turnOrder - b.turnOrder)
       .map((player) =>
-        toGameStatePlayer(player, revealedHands.get(player.id) ?? [], now),
+        toGameStatePlayer(
+          player,
+          revealedHands.get(player.id) ?? [],
+          handCounts.get(player.id) ?? 0,
+          now,
+        ),
       ),
     me: { playerId: me.id, hand, seenCards },
     lastSuggestion: lastSuggestion
@@ -181,6 +189,7 @@ function toGameStateAccusation(accusation: Accusation): GameStateAccusation {
 function toGameStatePlayer(
   player: GamePlayer,
   revealedHand: Card[],
+  handCount: number,
   now: Date,
 ): GameStatePlayer {
   const { id, slug, name, color } = player.detective;
@@ -197,5 +206,6 @@ function toGameStatePlayer(
     hasLeft: player.leftAt !== null,
     isAway: isAway(player, now),
     revealedHand,
+    handCount,
   };
 }

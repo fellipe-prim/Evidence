@@ -212,6 +212,7 @@ export class GamePlayService {
       relations: { card: true },
     });
     const cards = hand.map((item) => item.card).sort(compareCards);
+    const handCounts = await countPlayerHands(manager, game.id);
 
     const solution =
       game.status === GameStatus.Finished ||
@@ -260,6 +261,7 @@ export class GamePlayService {
 
     return toGameState(game, players, me, {
       hand: cards,
+      handCounts,
       seenCards,
       solution,
       lastSuggestion,
@@ -290,6 +292,22 @@ export function findPlayers(
     where: { gameId },
     relations: PLAYER_RELATIONS,
   });
+}
+
+async function countPlayerHands(
+  manager: EntityManager,
+  gameId: number,
+): Promise<Map<number, number>> {
+  const rows = await manager
+    .getRepository(PlayerHand)
+    .createQueryBuilder('hand')
+    .select('hand.gamePlayerId', 'playerId')
+    .addSelect('COUNT(*)', 'count')
+    .where('hand.gameId = :gameId', { gameId })
+    .groupBy('hand.gamePlayerId')
+    .getRawMany<{ playerId: string | number; count: string }>();
+
+  return new Map(rows.map((row) => [Number(row.playerId), Number(row.count)]));
 }
 
 async function touchPresence(

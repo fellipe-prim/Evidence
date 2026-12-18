@@ -7,6 +7,8 @@ export * from "./game/RefutationModal";
 export * from "./game/RefutationEnvelopeOverlay";
 export * from "./game/GameLogView";
 export * from "./game/GameOverModal";
+export * from "./game/PlayerSeat";
+export * from "./game/DiceRollOverlay";
 export * from "./lobby/LobbyView";
 export * from "./home/HomeView";
 export * from "./game/SuggestionPanel";
