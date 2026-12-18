@@ -1,6 +1,7 @@
 "use client";
 
-import { CardType, type Card } from "@/models";
+import type { Card } from "@/models";
+import { EvidenceCard } from "@/views/cards/EvidenceCard";
 
 interface HandViewProps {
   cards: Card[];
@@ -10,24 +11,9 @@ interface HandViewProps {
   onSelectCard?: (card: Card) => void;
 }
 
-const CATEGORY_LABELS: Record<CardType, { label: string; accent: string }> = {
-  [CardType.Suspect]: {
-    label: "Suspeito",
-    accent: "text-rose-300 border-rose-500/30 bg-rose-500/10",
-  },
-  [CardType.Weapon]: {
-    label: "Arma",
-    accent: "text-amber-300 border-amber-500/30 bg-amber-500/10",
-  },
-  [CardType.Place]: {
-    label: "Local",
-    accent: "text-sky-300 border-sky-500/30 bg-sky-500/10",
-  },
-};
-
 /**
  * Pure presentation view for the local player's private hand (`player_hands`).
- * Supports highlighting eligible cards during the `WaitingRefutation` turn phase.
+ * Renders illustrated Evidence cards with bottom name plates and hover lift.
  */
 export function HandView({
   cards,
@@ -56,41 +42,21 @@ export function HandView({
           Nenhuma carta distribuída ainda.
         </p>
       ) : (
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
           {cards.map((card) => {
-            const category = CATEGORY_LABELS[card.type];
             const isSelectable = selectableCardIds?.has(card.id) ?? false;
-
             return (
-              <button
+              <EvidenceCard
                 key={card.id}
-                type="button"
-                disabled={!isSelectable || !onSelectCard}
-                onClick={() => isSelectable && onSelectCard?.(card)}
-                className={`flex flex-col justify-between rounded-xl border p-3 text-left transition ${
-                  isSelectable
-                    ? "cursor-pointer border-amber-400 bg-amber-400/10 ring-1 ring-amber-400/60 hover:-translate-y-0.5 hover:bg-amber-400/20"
-                    : "border-zinc-800 bg-zinc-950/90"
-                }`}
-              >
-                <span
-                  className={`inline-block w-fit rounded-md border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${category.accent}`}
-                >
-                  {category.label}
-                </span>
-
-                <div className="mt-3 flex items-center gap-2">
-                  {card.color && (
-                    <span
-                      className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/40"
-                      style={{ backgroundColor: card.color }}
-                    />
-                  )}
-                  <span className="text-xs font-bold leading-snug text-zinc-100">
-                    {card.name}
-                  </span>
-                </div>
-              </button>
+                card={card}
+                size="md"
+                selectable={isSelectable}
+                onClick={
+                  onSelectCard
+                    ? () => isSelectable && onSelectCard(card)
+                    : undefined
+                }
+              />
             );
           })}
         </div>
